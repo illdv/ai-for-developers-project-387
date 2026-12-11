@@ -20,7 +20,7 @@
 
 - Монорепо npm workspaces: `contract/` — TypeSpec-контракт и генераторы, `server/` — Hono API (entry `src/index.ts`, фабрика `createApp({ now, eventTypes, webDir? })` в `src/app.ts`; `webDir` — собранный web для прода/Docker), `web/` — Vite + React + Mantine, API только через SDK `web/src/client`.
 - Референс продукта — `cal.com/kirill-demo-386` (аналог Cal.com; по ссылке видна только гостевая сторона, экраны владельца — в README.md «Что берём из референса Cal.com»). План и статус шагов — `docs/plan.md`.
-- Приложение перенесено из первого проекта `illdv/ai-for-developers-project-386` (спека — issue 386#11, тикеты #12–#17, #21, #24, #27 — там же). Голые `#N` в коммитах до переноса — трекер 386; новые тикеты — в этом репо.
+- Приложение перенесено из первого проекта `illdv/ai-for-developers-project-386` (спека — issue 386#11, тикеты и PR реализации — там же). Голые `#N` в коммитах до переноса — трекер 386; новые тикеты — в этом репо.
 - Требования шагов курса и автопроверки `hexlet-check` (Dockerfile в корне, `GET /` → 200 на `PORT=8080`): сверяй результат шага по текстам из образа проверки — где они и как достать, в `docs/agents/course.md`.
 - Git-хуки — hk (`hk.pkl`): pre-commit форматирует staged-файлы, commit-msg проверяет формат сообщения, pre-push гоняет полные проверки.
 - Времена в API — строки ISO в таймзоне владельца Europe/Moscow; правила окна бронирования — в README.md и docs/plan.md.
