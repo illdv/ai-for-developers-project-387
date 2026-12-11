@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "ignorePatterns": [
+    ".github/**",
+    "CHANGELOG.md",
+    ".release-please-manifest.json",
+    "contract/openapi.yaml",
+    "server/src/generated/**",
+    "web/src/client/**"
+  ]
+}

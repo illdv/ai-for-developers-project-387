@@ -1,0 +1,592 @@
+openapi: 3.1.0
+info:
+  title: Календарь звонков
+  version: 0.1.0
+  description: API сервиса записи на звонки. Все времена — наивные ISO-строки Europe/Moscow без смещения.
+tags:
+  - name: health
+  - name: scheduling-policy
+  - name: event-types
+  - name: bookings
+paths:
+  /api/bookings:
+    get:
+      operationId: listMeetings
+      description: 'Предстоящие встречи всех типов: `end > now` по часам сервера, окном записи не обрезаются.'
+      parameters: []
+      responses:
+        '200':
+          description: Встречи, которые ещё не закончились, по возрастанию начала.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Meeting'
+      tags:
+        - bookings
+    post:
+      operationId: createBooking
+      description: 'Бронирование слота гостем: схема тела → тип → правила `start` → пересечение с встречами.'
+      parameters: []
+      responses:
+        '201':
+          description: Созданная встреча.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          description: Тело запроса не прошло схему (невалидный JSON или нарушены правила полей) или `start` вне правил записи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Тип встречи не найден.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 'Запрос конфликтует с текущим состоянием сервера: дубль id или занятое время.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - bookings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewBooking'
+        description: Тип, начало и данные гостя.
+  /api/event-types:
+    get:
+      operationId: listEventTypes
+      description: Каталог типов встреч в порядке создания.
+      parameters: []
+      responses:
+        '200':
+          description: Все типы встреч, сначала стартовые, новые в конце.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventType'
+      tags:
+        - event-types
+    post:
+      operationId: createEventType
+      description: Создание типа встречи владельцем; тип сразу появляется в конце каталога.
+      parameters: []
+      responses:
+        '201':
+          description: Созданный тип встречи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventType'
+        '400':
+          description: Тело запроса не прошло схему (невалидный JSON или нарушены правила полей) или `start` вне правил записи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 'Запрос конфликтует с текущим состоянием сервера: дубль id или занятое время.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - event-types
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventType'
+        description: Новый тип встречи; `id` не должен совпадать с существующим.
+  /api/event-types/{id}:
+    get:
+      operationId: getEventType
+      description: Тип встречи по идентификатору.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Идентификатор (slug) типа встречи.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Найденный тип встречи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventType'
+        '404':
+          description: Тип встречи не найден.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - event-types
+  /api/event-types/{id}/slots:
+    get:
+      operationId: listSlots
+      description: Свободные слоты типа встречи по дням окна записи.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Идентификатор (slug) типа встречи.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Ровно 14 дней окна записи со свободными слотами.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Slots'
+        '404':
+          description: Тип встречи не найден.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - event-types
+  /api/health:
+    get:
+      operationId: getHealth
+      description: Проверка живости сервера.
+      parameters: []
+      responses:
+        '200':
+          description: Сервер жив.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+      tags:
+        - health
+  /api/scheduling-policy:
+    get:
+      operationId: getSchedulingPolicy
+      description: Правила записи.
+      parameters: []
+      responses:
+        '200':
+          description: Политика записи и текущее окно записи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulingPolicy'
+      tags:
+        - scheduling-policy
+components:
+  schemas:
+    Booking:
+      type: object
+      required:
+        - eventTypeId
+        - start
+        - end
+        - guestName
+        - guestEmail
+      properties:
+        eventTypeId:
+          $ref: '#/components/schemas/EventTypeId'
+          description: Тип встречи.
+          examples:
+            - intro
+        start:
+          $ref: '#/components/schemas/LocalDateTime'
+          description: Начало встречи.
+          examples:
+            - 2026-12-08T10:00
+        end:
+          $ref: '#/components/schemas/LocalDateTime'
+          description: 'Конец встречи: начало + длительность типа.'
+          examples:
+            - 2026-12-08T10:30
+        guestName:
+          type: string
+          description: Имя гостя.
+          examples:
+            - Анна
+        guestEmail:
+          type: string
+          description: Email гостя.
+          examples:
+            - anna@example.com
+      description: Встреча — результат успешного бронирования.
+      examples:
+        - eventTypeId: intro
+          start: 2026-12-08T10:00
+          end: 2026-12-08T10:30
+          guestName: Анна
+          guestEmail: anna@example.com
+    BookingWindow:
+      type: object
+      required:
+        - startDate
+        - endDate
+      properties:
+        startDate:
+          $ref: '#/components/schemas/LocalDate'
+          description: Первый день окна — завтра.
+          examples:
+            - '2026-12-08'
+        endDate:
+          $ref: '#/components/schemas/LocalDate'
+          description: Последний день окна — завтра + 13 дней.
+          examples:
+            - '2026-12-21'
+      description: 'Окно записи: 14 календарных дней `[завтра, завтра+13]` включительно.'
+      examples:
+        - startDate: '2026-12-08'
+          endDate: '2026-12-21'
+    DaySlots:
+      type: object
+      required:
+        - date
+        - slots
+      properties:
+        date:
+          $ref: '#/components/schemas/LocalDate'
+          description: День окна записи.
+          examples:
+            - '2026-12-08'
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/LocalTime'
+          description: Старты свободных слотов по возрастанию; нерабочий или занятый день — пустой список.
+          examples:
+            - - '10:00'
+              - '10:30'
+      description: Свободные слоты одного дня окна записи.
+      examples:
+        - date: '2026-12-08'
+          slots:
+            - '10:00'
+            - '10:30'
+    ErrorCode:
+      type: string
+      enum:
+        - invalid_body
+        - invalid_start
+        - event_type_not_found
+        - duplicate_id
+        - slot_conflict
+      description: Стабильный машинный код ошибки; UI ветвится по нему, а не по тексту.
+    ErrorDetail:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+          description: Стабильный код ошибки.
+          examples:
+            - event_type_not_found
+        message:
+          type: string
+          description: Готовый к показу текст на русском.
+          examples:
+            - Тип встречи не найден
+      description: Описание ошибки.
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+          description: Код и текст ошибки.
+          examples:
+            - code: event_type_not_found
+              message: Тип встречи не найден
+      description: Единое тело ошибки всех операций.
+      examples:
+        - error:
+            code: event_type_not_found
+            message: Тип встречи не найден
+    EventType:
+      type: object
+      required:
+        - id
+        - title
+        - durationMinutes
+      properties:
+        id:
+          $ref: '#/components/schemas/EventTypeId'
+          description: Slug, заданный владельцем; стабильная часть URL страницы записи.
+          examples:
+            - intro
+        title:
+          type: string
+          maxLength: 100
+          pattern: \S
+          description: 'Название, непустое после обрезки пробелов: сервер обрезает пробелы по краям до проверки и хранит обрезанным.'
+        description:
+          type: string
+          maxLength: 500
+          description: Необязательное описание.
+        durationMinutes:
+          type: integer
+          format: int32
+          minimum: 15
+          maximum: 540
+          description: Длительность встречи в минутах.
+      description: 'Тип встречи: опубликованный владельцем шаблон встречи.'
+      examples:
+        - id: intro
+          title: Вступительный звонок
+          description: Короткий вступительный звонок, чтобы познакомиться и обсудить задачи.
+          durationMinutes: 30
+    EventTypeId:
+      type: string
+      pattern: ^[a-z0-9-]{1,64}$
+      description: 'Идентификатор типа встречи: slug из `a-z`, `0-9`, `-`, до 64 символов.'
+    EventTypeSnapshot:
+      type: object
+      required:
+        - id
+        - title
+        - durationMinutes
+      properties:
+        id:
+          $ref: '#/components/schemas/EventTypeId'
+          description: Slug, заданный владельцем; стабильная часть URL страницы записи.
+          examples:
+            - intro
+        title:
+          type: string
+          maxLength: 100
+          pattern: \S
+          description: 'Название, непустое после обрезки пробелов: сервер обрезает пробелы по краям до проверки и хранит обрезанным.'
+        durationMinutes:
+          type: integer
+          format: int32
+          minimum: 15
+          maximum: 540
+          description: Длительность встречи в минутах.
+      description: 'Снимок типа в элементе списка встреч: типы иммутабельны, join на клиенте не нужен.'
+      examples:
+        - id: intro
+          title: Вступительный звонок
+          durationMinutes: 30
+    Health:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+          description: Сервер отвечает.
+          examples:
+            - ok
+      description: Состояние сервера.
+      examples:
+        - status: ok
+    LocalDate:
+      type: string
+      pattern: ^\d{4}-\d{2}-\d{2}$
+      description: Календарная дата `YYYY-MM-DD` в Europe/Moscow.
+    LocalDateTime:
+      type: string
+      pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$
+      description: Момент `YYYY-MM-DDTHH:mm` в Europe/Moscow без смещения.
+    LocalTime:
+      type: string
+      pattern: ^\d{2}:\d{2}$
+      description: Время суток `HH:mm` в Europe/Moscow.
+    Meeting:
+      type: object
+      required:
+        - eventType
+        - start
+        - end
+        - guestName
+        - guestEmail
+      properties:
+        eventType:
+          $ref: '#/components/schemas/EventTypeSnapshot'
+          description: Снимок типа встречи.
+          examples:
+            - id: intro
+              title: Вступительный звонок
+              durationMinutes: 30
+        start:
+          $ref: '#/components/schemas/LocalDateTime'
+          description: Начало встречи.
+          examples:
+            - 2026-12-08T10:00
+        end:
+          $ref: '#/components/schemas/LocalDateTime'
+          description: Конец встречи.
+          examples:
+            - 2026-12-08T10:30
+        guestName:
+          type: string
+          description: Имя гостя.
+          examples:
+            - Анна
+        guestEmail:
+          type: string
+          description: Email гостя.
+          examples:
+            - anna@example.com
+      description: Предстоящая встреча в списке владельца.
+      examples:
+        - eventType:
+            id: intro
+            title: Вступительный звонок
+            durationMinutes: 30
+          start: 2026-12-08T10:00
+          end: 2026-12-08T10:30
+          guestName: Анна
+          guestEmail: anna@example.com
+    NewBooking:
+      type: object
+      required:
+        - eventTypeId
+        - start
+        - guestName
+        - guestEmail
+      properties:
+        eventTypeId:
+          type: string
+          description: |-
+            Тип встречи, на который записывается гость: slug `[a-z0-9-]{1,64}`.
+            Формат здесь не проверяется схемой: неизвестный или кривой id — 404 `event_type_not_found`.
+          examples:
+            - intro
+        start:
+          type: string
+          description: |-
+            Начало `YYYY-MM-DDTHH:mm` в Europe/Moscow: `date` и старт `HH:mm` из ответа слотов.
+            Формат проверяется вместе с правилами записи после типа: нарушение — 400 `invalid_start`.
+          examples:
+            - 2026-12-08T10:00
+        guestName:
+          type: string
+          maxLength: 100
+          pattern: \S
+          description: 'Имя гостя, непустое после обрезки пробелов: сервер обрезает пробелы по краям до проверки и хранит обрезанным.'
+          examples:
+            - Анна
+        guestEmail:
+          type: string
+          maxLength: 254
+          format: email
+          description: Email гостя; доставляемость не проверяется.
+          examples:
+            - anna@example.com
+      description: Бронирование слота гостем.
+      examples:
+        - eventTypeId: intro
+          start: 2026-12-08T10:00
+          guestName: Анна
+          guestEmail: anna@example.com
+    SchedulingPolicy:
+      type: object
+      required:
+        - timeZone
+        - workingHours
+        - slotStepMinutes
+        - bookingWindow
+      properties:
+        timeZone:
+          type: string
+          enum:
+            - Europe/Moscow
+          description: Таймзона всех времён API.
+          examples:
+            - Europe/Moscow
+        workingHours:
+          $ref: '#/components/schemas/WorkingHours'
+          description: Рабочие часы, рабочие дни — пн–пт.
+          examples:
+            - start: '10:00'
+              end: '19:00'
+        slotStepMinutes:
+          type: integer
+          format: int32
+          description: Шаг стартов слотов в минутах.
+          examples:
+            - 30
+        bookingWindow:
+          $ref: '#/components/schemas/BookingWindow'
+          description: Окно записи по часам сервера.
+          examples:
+            - startDate: '2026-12-08'
+              endDate: '2026-12-21'
+      description: 'Политика записи: таймзона, рабочие часы, шаг стартов и текущее окно записи.'
+      examples:
+        - timeZone: Europe/Moscow
+          workingHours:
+            start: '10:00'
+            end: '19:00'
+          slotStepMinutes: 30
+          bookingWindow:
+            startDate: '2026-12-08'
+            endDate: '2026-12-21'
+    Slots:
+      type: object
+      required:
+        - days
+      properties:
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/DaySlots'
+          description: Ровно 14 дней окна записи по возрастанию.
+          examples:
+            - - date: '2026-12-08'
+                slots:
+                  - '10:00'
+                  - '10:30'
+      description: Свободные слоты типа встречи на всё окно записи.
+      examples:
+        - days:
+            - date: '2026-12-08'
+              slots:
+                - '10:00'
+                - '10:30'
+    WorkingHours:
+      type: object
+      required:
+        - start
+        - end
+      properties:
+        start:
+          $ref: '#/components/schemas/LocalTime'
+          description: Начало рабочего дня.
+          examples:
+            - '10:00'
+        end:
+          $ref: '#/components/schemas/LocalTime'
+          description: 'Конец рабочего дня: встреча должна закончиться не позже.'
+          examples:
+            - '19:00'
+      description: Рабочие часы владельца.
+      examples:
+        - start: '10:00'
+          end: '19:00'
+servers:
+  - url: /
+    description: Тот же origin, что и фронтенд
+    variables: {}
