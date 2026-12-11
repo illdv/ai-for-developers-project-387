@@ -1,0 +1,54 @@
+[settings]
+experimental = true
+
+[hooks.enter]
+run = "mise install"
+
+[tools]
+hk = "2.15.0"
+jactionlint = "2.7.0"
+node = "26.13.0"
+"npm:knip" = "6.49.0"
+"npm:oxfmt" = "0.81.0"
+"npm:oxlint" = "1.96.0"
+pitchfork = "2.36.0"
+shellcheck = "0.11.0"
+typos = "1.52.2"
+vacuum = "0.43.0"
+
+[tasks.install]
+run = ["npm install", "npm exec -w web -- playwright install chromium"]
+
+[tasks.generate]
+description = "TypeSpec → OpenAPI (+ vacuum) → SDK фронтенда и типы сервера"
+run = "npm run generate -w contract"
+
+[tasks.e2e]
+description = "Браузерный сценарий Playwright с настоящим сервером"
+run = "npm run test:e2e -w web"
+
+[tasks.dev]
+run = "npm run dev"
+
+[tasks.build]
+run = "npm run build"
+
+[tasks.lint]
+run = "npm run lint"
+
+[tasks.test]
+run = "npm test"
+
+[tasks.check]
+run = "hk check --all"
+
+[tasks.typecheck]
+run = "npm run typecheck"
+
+[daemons.server]
+run = "exec npm run dev -w server"
+ready_port = 3000
+
+[daemons.web]
+run = "exec npm run dev -w web"
+ready_port = 5173

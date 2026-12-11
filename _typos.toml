@@ -1,0 +1,7 @@
+# typos: конфиг проверки опечаток (запускается hk с --force-exclude,
+# поэтому исключения применяются и к явно переданным файлам).
+#
+# .agents/** — вендоренный контент (скиллы mattpocock/skills, сторонний
+# текст вроде "mis-scoped" в wayfinder/SKILL.md), не наш исходник.
+[files]
+extend-exclude = [".agents/**"]

@@ -1,0 +1,65 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+local fast = new Mapping<String, Step> {
+  ["ox_lint"] = Builtins.ox_lint
+  ["oxfmt"] = Builtins.oxfmt
+  ["typos"] = Builtins.typos
+}
+
+local all = (fast) {
+  // Генерация переписывает файлы, которые читают typecheck и тесты.
+  ["generated"] {
+    exclusive = true
+    check = "scripts/check-generated.sh"
+  }
+  ["jactionlint"] = Builtins.jactionlint
+  // Один прогон из корня: knip сам обходит npm workspaces и читает корневой
+  // knip.json. Builtin запускает его в каждой папке с package.json через
+  // --directory, где корневой конфиг (ignore сгенерированного кода) не действует.
+  ["knip"] = (Builtins.knip) {
+    workspace_indicator = null
+    check = "knip --no-progress"
+    fix = "knip --fix --no-progress"
+  }
+  ["typecheck"] {
+    glob = List("server/**/*.ts", "web/**/*.tsx", "web/**/*.ts")
+    check = "npm run typecheck"
+    batch = true
+  }
+  ["test"] {
+    glob = List("server/**/*.ts", "web/**/*.ts", "web/**/*.tsx")
+    check = "npm test"
+    batch = true
+  }
+  ["e2e"] {
+    glob = List("contract/**", "server/**/*.ts", "web/**/*.ts", "web/**/*.tsx")
+    check = "npm run test:e2e -w web"
+  }
+}
+
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stash = "git"
+    steps = fast
+  }
+  ["commit-msg"] {
+    steps {
+      ["conventional-commit"] = Builtins.check_conventional_commit
+      ["ticket-ref"] {
+        check = "scripts/check-ticket-ref.sh {{commit_msg_file}}"
+      }
+    }
+  }
+  ["pre-push"] {
+    steps = all
+  }
+  ["check"] {
+    steps = all
+  }
+  ["fix"] {
+    fix = true
+    steps = all
+  }
+}

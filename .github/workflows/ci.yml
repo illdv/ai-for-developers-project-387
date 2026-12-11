@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "**"
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup mise
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Install dependencies
+        run: npm ci
+      - name: Approve postinstall scripts
+        run: npm install-scripts approve esbuild
+      - name: Rebuild native binaries
+        run: npm rebuild esbuild
+      - name: Install Playwright browsers
+        run: npx -w web playwright install --with-deps --only-shell chromium
+      - name: Run checks
+        run: mise run check
+
+  # Тот же контракт, что у автопроверки hexlet-check: образ по Dockerfile из корня,
+  # контейнер стартует сам с PORT=8080, главная отвечает 200.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build image
+        run: docker build -t call-calendar:ci .
+      - name: Run container
+        run: docker run -d --name app -p 8080:8080 -e PORT=8080 call-calendar:ci
+      - name: Smoke
+        run: |
+          timeout 30 bash -c 'until curl -fsS http://localhost:8080/api/health; do sleep 1; done'
+          curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
+          curl -fsS http://localhost:8080/owner | grep -q '<div id="root">'
+          curl -fsS http://localhost:8080/api/event-types | grep -q '"intro"'
+      - name: Container logs
+        if: failure()
+        run: docker logs app

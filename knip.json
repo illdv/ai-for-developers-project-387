@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreBinaries": ["oxlint", "oxfmt", "vacuum"],
+  "ignoreFiles": [".agents/**"],
+  "workspaces": {
+    "contract": {
+      "ignoreDependencies": ["@typespec/http", "@typespec/openapi", "@typespec/openapi3"]
+    }
+  },
+  "ignore": ["server/src/generated/**", "web/src/client/**"]
+}
