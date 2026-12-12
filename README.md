@@ -125,7 +125,7 @@ curl -s localhost:3000/api/bookings                  # 200, [{ eventType: { id, 
 
 [Workflow](.github/workflows/opencode.yml) принимает `issue_comment` (issue и PR) и `pull_request_review_comment` (строка diff) только при `created`. Правки комментариев, боты и PR из форков модель не запускают. На один номер issue или PR одновременно работает один агент, тайм-аут — 15 минут.
 
-Для запуска установите [OpenCode GitHub App](https://github.com/apps/opencode-agent) на репозиторий и добавьте `OPENCODE_API_KEY` в Actions Secrets. Модель — `opencode/deepseek-v4.1-flash`. Приложение отвечает от своего имени, а для работы с Issues через `gh` агент получает `GH_TOKEN`. Скиллы берутся из `.agents/skills/`, настройки трекера — из [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
+Для запуска установите [OpenCode GitHub App](https://github.com/apps/opencode-agent) на репозиторий и добавьте `OPENCODE_API_KEY` в Actions Secrets. Модель — `opencode-go/deepseek-v4.1-flash`, запросы расходуют лимит подписки OpenCode Go. Приложение отвечает от своего имени, а для работы с Issues через `gh` агент получает `GH_TOKEN`. Скиллы берутся из `.agents/skills/`, настройки трекера — из [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
 
 ## Деплой
 
