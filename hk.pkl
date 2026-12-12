@@ -28,7 +28,7 @@ local all = (fast) {
     batch = true
   }
   ["test"] {
-    glob = List("server/**/*.ts", "web/**/*.ts", "web/**/*.tsx")
+    glob = List("server/**/*.ts", "web/**/*.ts", "web/**/*.tsx", ".github/workflows/opencode.yml", "scripts/opencode.test.mjs")
     check = "npm test"
     batch = true
   }

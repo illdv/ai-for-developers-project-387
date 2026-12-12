@@ -29,7 +29,9 @@
 
 ### Вызов скиллов
 
-Названный человеком скилл (`/to-spec`, `/implement-spec`, …) загружай штатным механизмом харнесса по точному ID — Claude Code: Skill tool, omp: `read skill://<id>` — и проходи все его шаги, включая вопросы человеку. Скиллы с `disable-model-invocation: true` скрыты из списка, но загружаются по ID.
+Названный человеком скилл (`/to-spec`, `/implement-spec`, …) загружай штатным механизмом харнесса по точному ID — Claude Code: Skill tool, OpenCode: `skill`, omp: `read skill://<id>` — и проходи все его шаги, включая вопросы человеку. Скиллы с `disable-model-invocation: true` скрыты из списка, но загружаются по ID.
+
+В GitHub Actions задавай вопросы в обсуждении issue или PR и жди следующего вызова. Перед продолжением прочитай обсуждение через `gh`.
 
 ### `/implement-spec`
 
