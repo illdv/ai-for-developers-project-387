@@ -14,7 +14,11 @@
     "lint": "oxlint && oxfmt --check",
     "lint:fix": "oxlint --fix && oxfmt",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
-    "test": "npm test -w server && npm test -w web"
+    "test": "node --test scripts/opencode.test.mjs && npm test -w server && npm test -w web"
+  },
+  "devDependencies": {
+    "@actions/expressions": "0.3.62",
+    "yaml": "2.9.1"
   },
   "allowScripts": {
     "esbuild@0.28.2": true
