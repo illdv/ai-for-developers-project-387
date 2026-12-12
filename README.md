@@ -121,9 +121,9 @@ curl -s localhost:3000/api/bookings                  # 200, [{ eventType: { id, 
 
 ## OpenCode в GitHub
 
-Владелец репозитория может попросить агента разобрать issue или поправить PR. Начните новый комментарий с `/oc` или `/opencode` (`mentions: /oc,/opencode`), например `/oc explain this issue`. Ответ появится в обсуждении, журнал — в [Actions → opencode](https://github.com/illdv/ai-for-developers-project-387/actions/workflows/opencode.yml).
+Владелец репозитория может попросить агента разобрать issue или поправить PR. Начните новый комментарий с `/oc` или `/opencode` (`mentions: /oc,/opencode`), например `/oc explain this issue`. Команда принимается, только если и автор комментария, и запустивший или перезапустивший workflow актор — владелец репозитория. Ответ появится в обсуждении, журнал — в [Actions → opencode](https://github.com/illdv/ai-for-developers-project-387/actions/workflows/opencode.yml).
 
-[Workflow](.github/workflows/opencode.yml) принимает `issue_comment` (issue и PR) и `pull_request_review_comment` (строка diff) только при `created`. Правки комментариев, боты и PR из форков модель не запускают. На один номер issue или PR одновременно работает один агент, тайм-аут — 15 минут.
+[Workflow](.github/workflows/opencode.yml) принимает `issue_comment` (issue и PR) и `pull_request_review_comment` (строка diff) только при `created`. Правки комментариев и боты модель не запускают. Для комментариев в PR (включая строку diff) до checkout и передачи ключа модели `head.repo.full_name` сверяется с текущим репозиторием — поэтому PR из форков не запускают модель. На один номер issue или PR одновременно работает один агент, тайм-аут — 15 минут.
 
 Для запуска установите [OpenCode GitHub App](https://github.com/apps/opencode-agent) на репозиторий и добавьте `OPENCODE_API_KEY` в Actions Secrets. Модель — `opencode-go/deepseek-v4.1-flash`, запросы расходуют лимит подписки OpenCode Go. Приложение отвечает от своего имени, а для работы с Issues через `gh` агент получает `GH_TOKEN`. Скиллы берутся из `.agents/skills/`, настройки трекера — из [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
 
