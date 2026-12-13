@@ -51,9 +51,12 @@ const context = {
   changes: api(`${pr}/files?per_page=100`, "[.[]|{filename,status,patch}]", true),
   checks: api(
     `commits/${sha}/check-runs?per_page=100`,
-    "[.check_runs[]|{name,status,conclusion,html_url}]",
+    '[.check_runs[]|select(.name != "review")|{name,status,conclusion,html_url}]',
   ),
   statuses: api(`commits/${sha}/status`, "[.statuses[]|{context,state,target_url}]"),
-  runs: api(`actions/runs?head_sha=${sha}`, "[.workflow_runs[]|{name,status,conclusion,html_url}]"),
+  runs: api(
+    `actions/runs?head_sha=${sha}`,
+    '[.workflow_runs[]|select(.name != "review")|{name,status,conclusion,html_url}]',
+  ),
 };
 console.log(JSON.stringify(context));
