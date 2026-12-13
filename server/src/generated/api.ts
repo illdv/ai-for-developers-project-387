@@ -349,6 +349,11 @@ export interface components {
              * @example anna@example.com
              */
             guestEmail: string;
+            /**
+             * @description Тема звонка; отсутствует, если гость её не указал.
+             * @example Обсудить проект
+             */
+            topic?: string;
         };
         /**
          * @description Бронирование слота гостем.

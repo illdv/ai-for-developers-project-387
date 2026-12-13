@@ -456,6 +456,12 @@ components:
           description: Email гостя.
           examples:
             - anna@example.com
+        topic:
+          type: string
+          maxLength: 200
+          description: Тема звонка; отсутствует, если гость её не указал.
+          examples:
+            - Обсудить проект
       description: Предстоящая встреча в списке владельца.
       examples:
         - eventType:

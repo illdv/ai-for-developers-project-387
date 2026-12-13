@@ -185,6 +185,10 @@ export type Meeting = {
      * Email гостя.
      */
     guestEmail: string;
+    /**
+     * Тема звонка; отсутствует, если гость её не указал.
+     */
+    topic?: string;
 };
 
 /**

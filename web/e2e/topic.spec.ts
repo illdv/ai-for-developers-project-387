@@ -59,3 +59,33 @@ test("гость без темы: на экране успеха нет блок
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Вы записаны");
   await expect(page.getByTestId("booking-topic")).toHaveCount(0);
 });
+
+test("владелец видит тему в списке предстоящих встреч", async ({ page, request }) => {
+  const type = await createType(request);
+  const { days } = (await (await request.get(`/api/event-types/${type.id}/slots`)).json()) as Slots;
+  const day = days.find((d) => d.slots.length >= 3)!;
+  const longTopic =
+    "Обсудить архитектуру проекта, интеграции, сроки, риски и дальнейшие шаги команды на ближайший квартал, включая вопросы поддержки";
+
+  const bookings = [
+    { guestName: "Гость с темой", guestEmail: "with-topic@example.com", topic: "Обсудить проект" },
+    { guestName: "Гость без темы", guestEmail: "without-topic@example.com" },
+    { guestName: "Гость с длинной темой", guestEmail: "long-topic@example.com", topic: longTopic },
+  ];
+  for (const [index, booking] of bookings.entries()) {
+    const res = await request.post("/api/bookings", {
+      data: { eventTypeId: type.id, start: `${day.date}T${day.slots[index]}`, ...booking },
+    });
+    expect(res.status()).toBe(201);
+  }
+
+  await page.goto("/owner");
+  await expect(page.getByRole("columnheader", { name: "Тема" })).toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "Гость с темой" }),
+  ).toContainText("Обсудить проект");
+  await expect(page.getByRole("row").filter({ hasText: "Гость без темы" })).toContainText("—");
+  await expect(
+    page.getByRole("row").filter({ hasText: "Гость с длинной темой" }),
+  ).toContainText(longTopic);
+});

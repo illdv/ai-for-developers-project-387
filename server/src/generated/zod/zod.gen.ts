@@ -110,7 +110,8 @@ export const zMeeting = z.object({
     start: zLocalDateTime,
     end: zLocalDateTime,
     guestName: z.string(),
-    guestEmail: z.string()
+    guestEmail: z.string(),
+    topic: z.string().max(200).optional()
 });
 
 /**

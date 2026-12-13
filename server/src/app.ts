@@ -86,7 +86,7 @@ export function createApp(deps: AppDeps) {
         .listMeetings()
         .filter((meeting) => Temporal.PlainDateTime.compare(meeting.end, now) > 0)
         .sort((a, b) => Temporal.PlainDateTime.compare(a.start, b.start))
-        .map(({ eventType, start, end, guestName, guestEmail }): Meeting => ({
+        .map(({ eventType, start, end, guestName, guestEmail, topic }): Meeting => ({
           eventType: {
             id: eventType.id,
             title: eventType.title,
@@ -96,6 +96,7 @@ export function createApp(deps: AppDeps) {
           end: formatDateTime(end),
           guestName,
           guestEmail,
+          ...(topic ? { topic } : {}),
         }));
       return c.json(upcoming);
     });

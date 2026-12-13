@@ -235,6 +235,11 @@ model Meeting {
   /** Email гостя. */
   @example("anna@example.com")
   guestEmail: string;
+
+  /** Тема звонка; отсутствует, если гость её не указал. */
+  @example("Обсудить проект")
+  @maxLength(200)
+  topic?: string;
 }
 
 /** Стабильный машинный код ошибки; UI ветвится по нему, а не по тексту. */
