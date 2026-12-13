@@ -127,11 +127,15 @@ test("владелец видит тему в списке предстоящи�
 
   await page.goto("/owner");
   await expect(page.getByRole("columnheader", { name: "Тема" })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: "Гость с темой" })).toContainText(
-    "Обсудить проект",
-  );
-  await expect(page.getByRole("row").filter({ hasText: "Гость без темы" })).toContainText("—");
-  await expect(page.getByRole("row").filter({ hasText: "Гость с длинной темой" })).toContainText(
-    longTopic,
-  );
+
+  // Колонку берём по заголовку, а не по номеру: проверяем содержимое именно «Темы».
+  const headers = await page.getByRole("columnheader").allTextContents();
+  const topicColumn = headers.indexOf("Тема");
+  expect(topicColumn).toBeGreaterThanOrEqual(0);
+  const topicCell = (guestName: string) =>
+    page.getByRole("row").filter({ hasText: guestName }).getByRole("cell").nth(topicColumn);
+
+  await expect(topicCell("Гость с темой")).toHaveText("Обсудить проект");
+  await expect(topicCell("Гость без темы")).toHaveText("—");
+  await expect(topicCell("Гость с длинной темой")).toHaveText(longTopic);
 });
