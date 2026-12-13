@@ -1,0 +1,84 @@
+import { execFileSync } from "node:child_process";
+import { appendFileSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { publishFindings } from "./audit-issues.mjs";
+
+// Model output can describe an observation, never choose its identity, URL or destination.
+function plain(text) {
+  if (
+    typeof text !== "string" ||
+    !text.trim() ||
+    text.length > 1200 ||
+    /[\r\n@<>]|https?:|\]\(/i.test(text)
+  ) {
+    throw new Error("Expected a short plain-text explanation");
+  }
+}
+
+export function validateAnalysis(report, analysis, app) {
+  if (report.app !== app || !Number.isFinite(Date.parse(report.measuredAt))) {
+    throw new Error("Report source or measurement date does not match");
+  }
+  plain(analysis.summary);
+  const expected = new Set();
+  const paths = new Set(["/", "/owner"]);
+  for (const page of report.pages) {
+    if (!paths.delete(page.path) || !["ok", "unavailable"].includes(page.status)) {
+      throw new Error("Invalid audit page");
+    }
+    if (page.status === "unavailable" && page.findings.length)
+      throw new Error("Missing measurements");
+    for (const finding of page.findings) {
+      if (
+        !/^[a-z0-9-]+$/.test(finding.id) ||
+        !Number.isFinite(finding.score) ||
+        finding.score < 0 ||
+        finding.score > 1
+      ) {
+        throw new Error("Invalid Lighthouse observation");
+      }
+      expected.add(`${page.path}:${finding.id}`);
+    }
+  }
+  if (paths.size) throw new Error("Incomplete page list");
+  for (const item of analysis.analyses) {
+    if (!expected.delete(`${item.path}:${item.id}`))
+      throw new Error("Unexpected or repeated finding");
+    plain(item.problem);
+    plain(item.action);
+  }
+  if (expected.size) throw new Error("Missing analysis for a finding");
+}
+
+async function main() {
+  const { RUNNER_TEMP, GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, REPLAY, APP_URL } =
+    process.env;
+  const load = (name) => JSON.parse(readFileSync(join(RUNNER_TEMP, "audit", name), "utf8"));
+  const report = load("lighthouse/report.json");
+  const analysis = load("analysis/analysis.json");
+  validateAnalysis(report, analysis, APP_URL);
+  const runs = `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs`;
+  const runUrl = `${runs}/${GITHUB_RUN_ID}`;
+  const results = await publishFindings(report, analysis.analyses, runUrl);
+  const body = [
+    `## ${report.training ? "Учебная проверка — не дефект приложения" : "Lighthouse"} · ${report.measuredAt}`,
+    `${report.app} · [Прогон и отчёт](${runUrl})${REPLAY ? ` · [Повтор данных](${runs}/${REPLAY})` : ""}`,
+    analysis.summary,
+    report.pages
+      .map((page) =>
+        page.status === "unavailable"
+          ? `- \`${page.path}\`: нет данных, состояние прежних проблем неизвестно.`
+          : `- \`${page.path}\`: ${page.findings.length ? page.findings.map((item) => `${item.id} (${item.score})`).join(", ") : "находок нет"}.`,
+      )
+      .join("\n"),
+    results.join("\n"),
+  ].join("\n\n");
+  execFileSync(
+    "gh",
+    ["api", "-X", "PATCH", `repos/${GITHUB_REPOSITORY}/issues/24`, "--input", "-", "--silent"],
+    { input: JSON.stringify({ body }) },
+  );
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, body);
+}
+
+if (import.meta.main) await main();
