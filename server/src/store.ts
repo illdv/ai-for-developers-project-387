@@ -17,6 +17,7 @@ export type StoredMeeting = BusyInterval & {
   eventType: EventType;
   guestName: string;
   guestEmail: string;
+  topic?: string;
 };
 
 // Хранение в памяти процесса: перезапуск сбрасывает данные к стартовым типам.

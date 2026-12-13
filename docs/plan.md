@@ -63,15 +63,15 @@ GET    /api/event-types                — каталог
 POST   /api/event-types                — создать тип (владелец): {id, title, description?, durationMinutes}
 GET    /api/event-types/{id}           — детали типа
 GET    /api/event-types/{id}/slots     — свободные слоты по дням окна: {days: [{date, slots}]}
-POST   /api/bookings                   — бронь {eventTypeId, start, guestName, guestEmail}
-GET    /api/bookings                   — предстоящие (владелец), end > now, по start
+POST   /api/bookings                   — бронь {eventTypeId, start, guestName, guestEmail, topic?}
+GET    /api/bookings                   — предстоящие (владелец): {eventType, start, end, guestName, guestEmail, topic?}, end > now, по start
 ```
 
 ## Экраны (по референсу Cal.com)
 
 1. `/` — каталог: карточки типов (название, описание, длительность)
-2. `/event-types/:id` — шапка типа + календарь 14 дней + слоты дня + форма (имя, email) → экран успеха (замена страницы); 409 — перечитанные слоты с сообщением
-3. `/owner` — создание типа (id, название, описание, длительность) + список предстоящих на одном экране
+2. `/event-types/:id` — шапка типа + календарь 14 дней + слоты дня + форма (имя, email, необязательная тема звонка) → экран успеха (замена страницы; тема звонка, если указана); 409 — перечитанные слоты с сообщением
+3. `/owner` — создание типа (id, название, описание, длительность) + список предстоящих на одном экране (колонка «Тема»)
 
 ## Шаги
 

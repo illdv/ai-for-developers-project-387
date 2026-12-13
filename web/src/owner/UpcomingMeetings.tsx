@@ -33,6 +33,7 @@ export function UpcomingMeetings() {
                 <Table.Th>Тип</Table.Th>
                 <Table.Th>Когда (МСК)</Table.Th>
                 <Table.Th>Гость</Table.Th>
+                <Table.Th>Тема</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -51,6 +52,9 @@ export function UpcomingMeetings() {
                     <Text fz="xs" c="dimmed">
                       {meeting.guestEmail}
                     </Text>
+                  </Table.Td>
+                  <Table.Td style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>
+                    {meeting.topic ?? "—"}
                   </Table.Td>
                 </Table.Tr>
               ))}

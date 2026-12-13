@@ -119,7 +119,8 @@ export interface components {
          *       "start": "2026-12-08T10:00",
          *       "end": "2026-12-08T10:30",
          *       "guestName": "Анна",
-         *       "guestEmail": "anna@example.com"
+         *       "guestEmail": "anna@example.com",
+         *       "topic": "Обсудить проект"
          *     }
          */
         Booking: {
@@ -148,6 +149,11 @@ export interface components {
              * @example anna@example.com
              */
             guestEmail: string;
+            /**
+             * @description Тема звонка; отсутствует, если гость её не указал.
+             * @example Обсудить проект
+             */
+            topic?: string;
         };
         /**
          * @description Окно записи: 14 календарных дней `[завтра, завтра+13]` включительно.
@@ -343,6 +349,11 @@ export interface components {
              * @example anna@example.com
              */
             guestEmail: string;
+            /**
+             * @description Тема звонка; отсутствует, если гость её не указал.
+             * @example Обсудить проект
+             */
+            topic?: string;
         };
         /**
          * @description Бронирование слота гостем.
@@ -350,7 +361,8 @@ export interface components {
          *       "eventTypeId": "intro",
          *       "start": "2026-12-08T10:00",
          *       "guestName": "Анна",
-         *       "guestEmail": "anna@example.com"
+         *       "guestEmail": "anna@example.com",
+         *       "topic": "Обсудить проект"
          *     }
          */
         NewBooking: {
@@ -377,6 +389,12 @@ export interface components {
              * @example anna@example.com
              */
             guestEmail: string;
+            /**
+             * @description Необязательная тема звонка. Сервер обрезает пробелы по краям; пусто после обрезки — темы нет.
+             *     В ответе поле отсутствует, если темы нет.
+             * @example Обсудить проект
+             */
+            topic?: string;
         };
         /**
          * @description Политика записи: таймзона, рабочие часы, шаг стартов и текущее окно записи.

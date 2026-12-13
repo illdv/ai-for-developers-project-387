@@ -53,6 +53,8 @@ export function createApp(deps: AppDeps) {
       const body = await readJsonBody(c, zCreateBookingBody);
       if (!body.ok) return body.response;
       const { eventTypeId, guestName, guestEmail } = body.data;
+      // Пустая после обрезки тема — всё равно что отсутствует: поля в ответе нет.
+      const topic = body.data.topic || undefined;
       const eventType = store.findEventType(eventTypeId);
       if (!eventType) return eventTypeNotFound(c);
       const checked = checkStart(deps.now(), body.data.start, eventType.durationMinutes);
@@ -60,7 +62,7 @@ export function createApp(deps: AppDeps) {
       const { start, end } = checked.interval;
       const booked = await bookingLock.runExclusive(() => {
         if (overlapsBusy(checked.interval, store.busyIntervals())) return false;
-        store.addMeeting({ start, end, eventType, guestName, guestEmail });
+        store.addMeeting({ start, end, eventType, guestName, guestEmail, topic });
         return true;
       });
       if (!booked) {
@@ -72,6 +74,7 @@ export function createApp(deps: AppDeps) {
         end: formatDateTime(end),
         guestName,
         guestEmail,
+        ...(topic ? { topic } : {}),
       };
       return c.json(booking, 201);
     })
@@ -83,7 +86,7 @@ export function createApp(deps: AppDeps) {
         .listMeetings()
         .filter((meeting) => Temporal.PlainDateTime.compare(meeting.end, now) > 0)
         .sort((a, b) => Temporal.PlainDateTime.compare(a.start, b.start))
-        .map(({ eventType, start, end, guestName, guestEmail }): Meeting => ({
+        .map(({ eventType, start, end, guestName, guestEmail, topic }): Meeting => ({
           eventType: {
             id: eventType.id,
             title: eventType.title,
@@ -93,6 +96,7 @@ export function createApp(deps: AppDeps) {
           end: formatDateTime(end),
           guestName,
           guestEmail,
+          ...(topic ? { topic } : {}),
         }));
       return c.json(upcoming);
     });

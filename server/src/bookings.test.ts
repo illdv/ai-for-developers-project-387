@@ -216,3 +216,107 @@ describe("гонка за одно время", () => {
     expect(responses.map((res) => res.status).sort()).toEqual([201, 409]);
   });
 });
+
+describe("тема звонка при бронировании", () => {
+  let server: TestServer;
+
+  beforeAll(async () => {
+    server = await startServer(() => now, seedEventTypes);
+  });
+
+  afterAll(() => server.close());
+
+  const bookWithTopic = (body: Record<string, unknown>) =>
+    callApi("createBooking", `${server.baseUrl}/api/bookings`, postJson({ ...body, ...guest }));
+
+  it("с темой: 201, тема обрезается по краям и возвращается в ответе", async () => {
+    const res = await bookWithTopic({
+      eventTypeId: "30min",
+      start: "2026-12-08T10:00",
+      topic: "  Обсудить проект  ",
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ start: "2026-12-08T10:00", topic: "Обсудить проект" });
+  });
+
+  it("без темы: поля topic в ответе нет", async () => {
+    const res = await bookWithTopic({ eventTypeId: "30min", start: "2026-12-08T10:30" });
+
+    expect(res.status).toBe(201);
+    expect(res.body).not.toHaveProperty("topic");
+  });
+
+  it("тема из одних пробелов равна отсутствию темы", async () => {
+    const res = await bookWithTopic({
+      eventTypeId: "30min",
+      start: "2026-12-08T11:00",
+      topic: "   ",
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body).not.toHaveProperty("topic");
+  });
+
+  it("200 символов после обрезки принимаются", async () => {
+    const topic = "а".repeat(200);
+    const res = await bookWithTopic({
+      eventTypeId: "30min",
+      start: "2026-12-08T11:30",
+      topic: `  ${topic}  `,
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ topic });
+  });
+
+  it("201 символ после обрезки — 400 invalid_body с лимитом", async () => {
+    const res = await bookWithTopic({
+      eventTypeId: "30min",
+      start: "2026-12-08T12:00",
+      topic: "а".repeat(201),
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      error: { code: "invalid_body", message: "Тема звонка — не длиннее 200 символов" },
+    });
+  });
+
+  it("тема не строкой — 400 invalid_body", async () => {
+    const res = await bookWithTopic({
+      eventTypeId: "30min",
+      start: "2026-12-08T12:30",
+      topic: 123,
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      error: { code: "invalid_body", message: "Тема звонка — строка" },
+    });
+  });
+
+  it("бронь с темой на занятое время — 409, вторая встреча не создаётся", async () => {
+    const first = await bookWithTopic({
+      eventTypeId: "30min",
+      start: "2026-12-08T13:00",
+      topic: "Первая тема",
+    });
+    expect(first.status).toBe(201);
+
+    const second = await bookWithTopic({
+      eventTypeId: "30min",
+      start: "2026-12-08T13:00",
+      topic: "Вторая тема",
+    });
+    expect(second.status).toBe(409);
+    expect(second.body).toEqual({
+      error: { code: "slot_conflict", message: "Время только что заняли, выберите другое" },
+    });
+
+    const meetings = (await callApi("listMeetings", `${server.baseUrl}/api/bookings`)).body as {
+      start: string;
+    }[];
+    expect(meetings.filter((meeting) => meeting.start === "2026-12-08T13:00")).toHaveLength(1);
+  });
+});

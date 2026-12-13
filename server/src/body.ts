@@ -21,10 +21,11 @@ const fields: Record<BodyField, { label: string; missing: string; pattern?: stri
   start: { label: "Время начала", missing: "Укажите время начала" },
   guestName: { label: "Имя", missing: "Укажите имя" },
   guestEmail: { label: "Email", missing: "Укажите email" },
+  topic: { label: "Тема звонка", missing: "Укажите тему звонка" },
 };
 
 // Сервер хранит эти поля без пробелов по краям; лимиты схемы считаются после обрезки.
-const trimmedFields = ["title", "guestName"] as const;
+const trimmedFields = ["title", "guestName", "topic"] as const;
 
 // Тело запроса по сгенерированной zod-схеме: невалидный JSON и нарушение схемы —
 // 400 invalid_body с готовым к показу текстом по первой ошибке.
