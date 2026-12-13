@@ -33,3 +33,43 @@ describe("валидация формы бронирования", () => {
     expect(validateBookingForm({ guestName: "а".repeat(100), guestEmail: email }).ok).toBe(true);
   });
 });
+
+describe("тема звонка", () => {
+  it("обрезает пробелы по краям и возвращает тему", () => {
+    expect(validateBookingForm({ ...valid, topic: "  Обсудить проект  " })).toEqual({
+      ok: true,
+      guest: { ...valid, topic: "Обсудить проект" },
+    });
+  });
+
+  it("без темы не добавляет поле topic", () => {
+    const result = validateBookingForm(valid);
+
+    expect(result.ok).toBe(true);
+    expect(result.ok ? result.guest : {}).not.toHaveProperty("topic");
+  });
+
+  it("тема из пробелов равна отсутствию темы", () => {
+    const result = validateBookingForm({ ...valid, topic: "   " });
+
+    expect(result.ok).toBe(true);
+    expect(result.ok ? result.guest : {}).not.toHaveProperty("topic");
+  });
+
+  it("принимает 200 символов после обрезки", () => {
+    const topic = "а".repeat(200);
+    expect(validateBookingForm({ ...valid, topic: `  ${topic}  ` })).toEqual({
+      ok: true,
+      guest: { ...valid, topic },
+    });
+  });
+
+  it("отклоняет 201 символ после обрезки", () => {
+    const result = validateBookingForm({ ...valid, topic: "а".repeat(201) });
+
+    expect(result.ok).toBe(false);
+    expect(result.ok ? {} : result.errors).toEqual({
+      topic: "Тема звонка — не длиннее 200 символов",
+    });
+  });
+});

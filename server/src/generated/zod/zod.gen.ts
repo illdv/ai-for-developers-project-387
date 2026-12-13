@@ -85,7 +85,8 @@ export const zBooking = z.object({
     start: zLocalDateTime,
     end: zLocalDateTime,
     guestName: z.string(),
-    guestEmail: z.string()
+    guestEmail: z.string(),
+    topic: z.string().max(200).optional()
 });
 
 /**
@@ -119,7 +120,8 @@ export const zNewBooking = z.object({
     eventTypeId: z.string(),
     start: z.string(),
     guestName: z.string().max(100).regex(/\S/),
-    guestEmail: z.email().max(254)
+    guestEmail: z.email().max(254),
+    topic: z.string().max(200).optional()
 });
 
 /**

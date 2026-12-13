@@ -161,13 +161,14 @@ function BookingForm({
 }) {
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
+  const [topic, setTopic] = useState("");
   const [errors, setErrors] = useState<BookingFormErrors>({});
   const [failure, setFailure] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const validated = validateBookingForm({ guestName, guestEmail });
+    const validated = validateBookingForm({ guestName, guestEmail, topic });
     if (!validated.ok) {
       setErrors(validated.errors);
       return;
@@ -218,6 +219,12 @@ function BookingForm({
           value={guestEmail}
           error={errors.guestEmail}
           onChange={(e) => setGuestEmail(e.currentTarget.value)}
+        />
+        <TextInput
+          label="Тема звонка"
+          value={topic}
+          error={errors.topic}
+          onChange={(e) => setTopic(e.currentTarget.value)}
         />
         <Group>
           <Button variant="default" onClick={onBack}>

@@ -129,6 +129,7 @@ scalar LocalDateTime extends string;
   start: "2026-12-08T10:00",
   guestName: "Анна",
   guestEmail: "anna@example.com",
+  topic: "Обсудить проект",
 })
 model NewBooking {
   /**
@@ -156,6 +157,14 @@ model NewBooking {
   @format("email")
   @maxLength(254)
   guestEmail: string;
+
+  /**
+   * Необязательная тема звонка. Сервер обрезает пробелы по краям; пусто после обрезки — темы нет.
+   * В ответе поле отсутствует, если темы нет.
+   */
+  @example("Обсудить проект")
+  @maxLength(200)
+  topic?: string;
 }
 
 /** Встреча — результат успешного бронирования. */
@@ -165,6 +174,7 @@ model NewBooking {
   end: "2026-12-08T10:30",
   guestName: "Анна",
   guestEmail: "anna@example.com",
+  topic: "Обсудить проект",
 })
 model Booking {
   /** Тип встречи. */
@@ -186,6 +196,11 @@ model Booking {
   /** Email гостя. */
   @example("anna@example.com")
   guestEmail: string;
+
+  /** Тема звонка; отсутствует, если гость её не указал. */
+  @example("Обсудить проект")
+  @maxLength(200)
+  topic?: string;
 }
 
 /** Снимок типа в элементе списка встреч: типы иммутабельны, join на клиенте не нужен. */

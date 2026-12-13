@@ -227,6 +227,12 @@ components:
           description: Email гостя.
           examples:
             - anna@example.com
+        topic:
+          type: string
+          maxLength: 200
+          description: Тема звонка; отсутствует, если гость её не указал.
+          examples:
+            - Обсудить проект
       description: Встреча — результат успешного бронирования.
       examples:
         - eventTypeId: intro
@@ -234,6 +240,7 @@ components:
           end: 2026-12-08T10:30
           guestName: Анна
           guestEmail: anna@example.com
+          topic: Обсудить проект
     BookingWindow:
       type: object
       required:
@@ -495,12 +502,21 @@ components:
           description: Email гостя; доставляемость не проверяется.
           examples:
             - anna@example.com
+        topic:
+          type: string
+          maxLength: 200
+          description: |-
+            Необязательная тема звонка. Сервер обрезает пробелы по краям; пусто после обрезки — темы нет.
+            В ответе поле отсутствует, если темы нет.
+          examples:
+            - Обсудить проект
       description: Бронирование слота гостем.
       examples:
         - eventTypeId: intro
           start: 2026-12-08T10:00
           guestName: Анна
           guestEmail: anna@example.com
+          topic: Обсудить проект
     SchedulingPolicy:
       type: object
       required:
