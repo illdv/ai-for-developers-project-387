@@ -72,8 +72,21 @@ jobs:
         run: |
           test -n "$OPENCODE_API_KEY"
           cd "$RUNNER_TEMP"
-          cat "$GITHUB_WORKSPACE/REVIEW.md" context.json | opencode run --model opencode-go/deepseek-v4.1-flash --format json > events.jsonl
-          jq -esr 'if any(.type == "error") then error("Review failed") else map(select(.type == "text").part.text) | join("\n") | select(test("\\S")) end' events.jsonl > review.md
+          status=0
+          cat "$GITHUB_WORKSPACE/REVIEW.md" context.json | opencode run --model opencode-go/deepseek-v4.1-flash --format json > events.jsonl || status=$?
+          echo "OpenCode pipeline exit: $status"
+          jq -cs '
+            def count_type($t): map(select(.type == $t)) | length;
+            def numeric: if type == "number" then . else null end;
+            {events:length, texts:count_type("text"), errors:count_type("error"),
+             steps:[.[] | select(.type == "step_finish").part |
+               {reason:(.reason | if IN("stop","length","tool-calls","content-filter","error","other","unknown") then . else "unclassified" end),
+                input:(.tokens.input|numeric), output:(.tokens.output|numeric), reasoning:(.tokens.reasoning|numeric)}]}' events.jsonl
+          if (( status != 0 )); then exit "$status"; fi
+          jq -esr '
+            if any(.type == "error") then error("OpenCode reported an error") else . end |
+            map(select(.type == "text").part.text) | join("\n") |
+            if test("\\S") then . else error("OpenCode returned no review text") end' events.jsonl > review.md
       - name: Post review only on the checked revision
         env:
           GH_TOKEN: ${{ github.token }}
