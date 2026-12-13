@@ -30,6 +30,14 @@ When set to `yes`, PRs run through the same labels and states as issues, using t
 
 GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
 
+## Triage labels
+
+The canonical roles and their label strings live in [`triage-labels.md`](triage-labels.md). One rule is specific to this repo:
+
+- **Label specs and tickets when they are created, not after opening.** `/to-spec` and `/to-tickets` publish finished, agent-grabbable work, so pass `--label ready-for-agent` to the same `gh issue create` call that creates the issue. Do not open an unlabeled issue and add the label afterwards.
+
+Why: [`.github/workflows/triage.yml`](../../.github/workflows/triage.yml) posts a preliminary triage comment on every new issue opened by the owner, except issues that already carry `ready-for-agent` or `ready-for-human`. Labeling at creation keeps finished specs and tickets out of that automatic pass, while an issue opened without either label is treated as a raw request and gets the preliminary triage.
+
 ## When a skill says "publish to the issue tracker"
 
 Create a GitHub issue.

@@ -28,6 +28,31 @@ test("only new discussion and diff comments trigger the workflow", () => {
   });
 });
 
+const triage = parse(readFileSync(".github/workflows/triage.yml", "utf8"));
+
+test("triage only runs on opening an issue, not edits or label changes", () => {
+  assert.deepEqual(triage.on, { issues: { types: ["opened"] } });
+});
+
+for (const [login, type, actor, labels, expected] of [
+  [owner, "User", owner, [], true],
+  [owner, "User", owner, ["enhancement", "needs-triage"], true],
+  [owner, "User", owner, ["enhancement", "ready-for-agent"], false],
+  [owner, "User", owner, ["ready-for-human", "bug"], false],
+  ["outsider", "User", owner, [], false],
+  [owner, "Bot", owner, [], false],
+  [owner, "User", "outsider", [], false],
+]) {
+  test(`triage: ${login} (${type}), triggered by ${actor}, labels: ${labels.join(", ")}`, () => {
+    const github = {
+      repository_owner: owner,
+      triggering_actor: actor,
+      event: { issue: { user: { login, type }, labels: labels.map((name) => ({ name })) } },
+    };
+    assert.equal(allows(triage.jobs.triage.if, { github }), expected);
+  });
+}
+
 for (const [body, login, type, actor, expected] of [
   ["/oc explain this issue", owner, "User", owner, true],
   ["/opencode", owner, "User", owner, true],
