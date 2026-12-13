@@ -1,9 +1,11 @@
 name: ci
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened]
   push:
     branches:
-      - "**"
+      - main
     tags:
       - "**"
 
@@ -11,7 +13,8 @@ concurrency:
   group: "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"
   cancel-in-progress: true
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   check:
@@ -20,6 +23,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Record checked-out revision
+        id: revision
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual=$(git rev-parse HEAD)
+          echo "sha=$actual" | tee -a "$GITHUB_OUTPUT"
+          test "$actual" = "$EXPECTED"
       - name: Setup mise
         uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - name: Install dependencies
@@ -32,6 +46,23 @@ jobs:
         run: npx -w web playwright install --with-deps --only-shell chromium
       - name: Run checks
         run: mise run check
+      - name: Verify browser evidence
+        if: github.event_name == 'pull_request' && !cancelled()
+        env:
+          SHA: ${{ steps.revision.outputs.sha }}
+        run: |
+          cd web/test-results
+          echo "$SHA" > head-sha.txt
+          test -s results.json
+          test -n "$(find . -name trace.zip -size +0c -print -quit)"
+          test -n "$(find . -name '*.png' -size +0c -print -quit)"
+      - name: Publish browser evidence
+        if: github.event_name == 'pull_request' && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-${{ steps.revision.outputs.sha }}-${{ github.run_attempt }}
+          path: web/test-results/
+          if-no-files-found: error
 
   # Тот же контракт, что у автопроверки hexlet-check: образ по Dockerfile из корня,
   # контейнер стартует сам с PORT=8080, главная отвечает 200.
@@ -41,6 +72,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - name: Build image
         run: docker build -t call-calendar:ci .
       - name: Run container

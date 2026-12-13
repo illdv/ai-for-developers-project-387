@@ -1,4 +1,11 @@
 name: opencode
+run-name: >-
+  ${{ (github.event.issue.pull_request || github.event.pull_request) &&
+      github.event.comment.user.type == 'User' &&
+      github.event.comment.user.login == github.repository_owner &&
+      (github.event.comment.body == '/oc' || startsWith(github.event.comment.body, '/oc ') ||
+       github.event.comment.body == '/opencode' || startsWith(github.event.comment.body, '/opencode ')) &&
+      format('opencode PR {0}', github.event.issue.number || github.event.pull_request.number) || 'opencode' }}
 
 on:
   # Owner commands only; check PR origin before exposing the key. See scripts/opencode.test.mjs.
@@ -9,6 +16,8 @@ on:
     types: [created]
 
 permissions: {}
+env:
+  NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
 
 jobs:
   opencode:
@@ -22,9 +31,12 @@ jobs:
       group: opencode-${{ github.event.issue.number || github.event.pull_request.number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
+    outputs:
+      reason: ${{ steps.result.outputs.reason }}
     permissions:
       contents: read
+      actions: read
       id-token: write
       issues: write
       pull-requests: read
@@ -35,7 +47,6 @@ jobs:
         id: origin
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
         run: |
           head_repo=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '.head.repo.full_name')
           echo "head_repo=$head_repo" >> "$GITHUB_OUTPUT"
@@ -43,13 +54,75 @@ jobs:
         if: (github.event.issue && !github.event.issue.pull_request) || steps.origin.outputs.head_repo == github.repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
           persist-credentials: false
+      - name: Count PR attempts before invoking the model
+        id: budget
+        if: steps.origin.outputs.head_repo == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/opencode.yml/runs?per_page=100" \
+            --jq '.workflow_runs[] | [.id, .display_title, .run_attempt] | @json' > "$RUNNER_TEMP/runs"
+          node scripts/budget.mjs < "$RUNNER_TEMP/runs" >> "$GITHUB_OUTPUT"
+      - name: Setup mise
+        if: &allowed (github.event.issue && !github.event.issue.pull_request) || (steps.origin.outputs.head_repo == github.repository && steps.budget.outputs.allowed == 'true')
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Prepare CLI and project
+        if: *allowed
+        run: |
+          bash scripts/install-opencode.sh
+          npm ci
+          npm install-scripts approve esbuild
+          npm rebuild esbuild
+          npx -w web playwright install --with-deps --only-shell chromium
       - name: Run OpenCode
-        if: (github.event.issue && !github.event.issue.pull_request) || steps.origin.outputs.head_repo == github.repository
-        uses: anomalyco/opencode/github@f4e363c8295fa90a03dddc451882fffe8fbce357 # v1.19.6
+        id: agent
+        if: *allowed
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          model: opencode-go/deepseek-v4.1-flash
-          mentions: /oc,/opencode
+          MODEL: opencode-go/deepseek-v4.1-flash
+          MENTIONS: /oc,/opencode
+          MINUTES: ${{ steps.origin.outputs.head_repo && '15' || '45' }}
+        run: |
+          test -n "$OPENCODE_API_KEY"
+          status=0
+          timeout --kill-after=30s "${MINUTES}m" opencode github run || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Classify outcome
+        id: result
+        if: always() && (steps.origin.outputs.head_repo == github.repository || steps.origin.outcome == 'failure')
+        env:
+          STATUS: ${{ steps.agent.outputs.status }}
+          ALLOWED: ${{ steps.budget.outputs.allowed }}
+        run: |
+          if [[ "$ALLOWED" == false ]]; then reason=limit_exhausted
+          elif [[ -z "$STATUS" ]]; then reason=infra
+          elif [[ "$STATUS" == 124 || "$STATUS" == 137 ]]; then reason=timeout
+          elif [[ "$STATUS" != 0 ]]; then reason=agent_failed
+          else exit 0
+          fi
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+
+  report:
+    needs: opencode
+    if: always() && needs.opencode.outputs.reason != '' && github.triggering_actor == github.repository_owner
+    concurrency:
+      group: opencode-report-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Request human decision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REASON: ${{ needs.opencode.outputs.reason }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .head.sha)
+          logs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          gh pr comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body "Нужен человек: $REASON · $sha · [логи]($logs)"
