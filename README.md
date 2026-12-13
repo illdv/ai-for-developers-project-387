@@ -127,6 +127,14 @@ curl -s localhost:3000/api/bookings                  # 200, [{ eventType: { id, 
 
 Для запуска установите [OpenCode GitHub App](https://github.com/apps/opencode-agent) на репозиторий и добавьте `OPENCODE_API_KEY` в Actions Secrets. Модель — `opencode-go/deepseek-v4.1-flash`, запросы расходуют лимит подписки OpenCode Go. Приложение отвечает от своего имени, а для работы с Issues через `gh` агент получает `GH_TOKEN`. Скиллы берутся из `.agents/skills/`, настройки трекера — из [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
 
+### Автотриаж новых обращений
+
+[`.github/workflows/triage.yml`](.github/workflows/triage.yml) запускает предварительный разбор каждого нового issue от владельца — без команды `/oc`. Модель та же, `opencode-go/deepseek-v4.1-flash`, секрет — `OPENCODE_API_KEY`, доступ — через GitHub App по OIDC; журнал — в [Actions → triage](https://github.com/illdv/ai-for-developers-project-387/actions/workflows/triage.yml).
+
+Агент сверяет обращение с текущим приложением, предлагает категорию, статус и следующий шаг и задаёт только недостающие вопросы, чтобы не повторять уже известное. Это лишь предварительный разбор, а не финальный триаж: ответ приходит комментарием в обсуждении от GitHub App. Workflow не правит файлы, не ставит и не снимает метки, не создаёт и не закрывает issue или PR.
+
+Запуск ограничен новыми обращениями: issue должен создать владелец-человек (не бот и не посторонний), и открыть его должен тот же владелец. Обращения с метками `ready-for-agent` или `ready-for-human` пропускаются, даже если у них есть другие метки, — поэтому готовые спеки и тикеты помечают `ready-for-agent` сразу при создании, а не после открытия. На один issue одновременно работает один разбор, тайм-аут — 10 минут.
+
 ## Деплой
 
 Сервис `call-calendar` на [Render](https://render.com) (бесплатный тариф, регион Frankfurt) собирается по `Dockerfile` из ветки `main`; каждый push в `main` выкатывается автоматически. Порт задаёт Render через `PORT`, других переменных окружения нет.
