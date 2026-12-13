@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/illdv/ai-for-developers-project-387/compare/v1.1.0...v1.2.0) (2026-12-13)
+
+
+### Features
+
+* тема звонка при бронировании и в списке встреч ([#9](https://github.com/illdv/ai-for-developers-project-387/issues/9)) ([19f6139](https://github.com/illdv/ai-for-developers-project-387/commit/19f6139fd0651bf75b3cbddc3a0ab78d4dbc0dd4)), closes [#10](https://github.com/illdv/ai-for-developers-project-387/issues/10) [#11](https://github.com/illdv/ai-for-developers-project-387/issues/11) [#12](https://github.com/illdv/ai-for-developers-project-387/issues/12)
+
 ## [1.1.0](https://github.com/illdv/ai-for-developers-project-387/compare/v1.0.0...v1.1.0) (2026-12-11)
 
 
