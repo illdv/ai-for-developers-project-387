@@ -73,7 +73,7 @@ jobs:
           test -n "$OPENCODE_API_KEY"
           cd "$RUNNER_TEMP"
           status=0
-          cat "$GITHUB_WORKSPACE/REVIEW.md" context.json | opencode run --model opencode-go/deepseek-v4.1-flash --format json > events.jsonl || status=$?
+          cat "$GITHUB_WORKSPACE/REVIEW.md" context.json | opencode run --model opencode-go/deepseek-v4.1-flash --variant low --format json > events.jsonl || status=$?
           echo "OpenCode pipeline exit: $status"
           jq -cs '
             def count_type($t): map(select(.type == $t)) | length;
@@ -85,6 +85,7 @@ jobs:
           if (( status != 0 )); then exit "$status"; fi
           jq -esr '
             if any(.type == "error") then error("OpenCode reported an error") else . end |
+            if any(.type == "step_finish" and .part.reason == "length") then error("Review exceeded the output limit") else . end |
             map(select(.type == "text").part.text) | join("\n") |
             if test("\\S") then . else error("OpenCode returned no review text") end' events.jsonl > review.md
       - name: Post review only on the checked revision
