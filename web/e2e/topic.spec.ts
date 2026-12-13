@@ -46,6 +46,19 @@ test("гость указывает тему звонка: поле есть, т
   await expect(page.getByTestId("booking-topic")).toHaveText("Тема звонка: Обсудить проект");
 });
 
+test("гость видит предупреждение о публичности темы рядом с полем", async ({ page, request }) => {
+  const type = await createType(request);
+  const slot = await firstFreeSlot(request, type.id);
+  await page.goto(`/event-types/${type.id}`);
+  await openForm(page, slot.date);
+
+  const warning = "Тема звонка видна всем. Не указывайте конфиденциальные данные.";
+  const topic = page.getByLabel("Тема звонка");
+  await expect(topic).toBeVisible();
+  await expect(topic).toHaveAccessibleDescription(warning);
+  await expect(page.getByText(warning)).toBeVisible();
+});
+
 test("гость без темы: на экране успеха нет блока темы", async ({ page, request }) => {
   const type = await createType(request);
   const slot = await firstFreeSlot(request, type.id);

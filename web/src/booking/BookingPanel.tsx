@@ -222,6 +222,7 @@ function BookingForm({
         />
         <TextInput
           label="Тема звонка"
+          description="Тема звонка видна всем. Не указывайте конфиденциальные данные."
           value={topic}
           error={errors.topic}
           onChange={(e) => setTopic(e.currentTarget.value)}
