@@ -81,11 +81,11 @@ test("владелец видит тему в списке предстоящи�
 
   await page.goto("/owner");
   await expect(page.getByRole("columnheader", { name: "Тема" })).toBeVisible();
-  await expect(
-    page.getByRole("row").filter({ hasText: "Гость с темой" }),
-  ).toContainText("Обсудить проект");
+  await expect(page.getByRole("row").filter({ hasText: "Гость с темой" })).toContainText(
+    "Обсудить проект",
+  );
   await expect(page.getByRole("row").filter({ hasText: "Гость без темы" })).toContainText("—");
-  await expect(
-    page.getByRole("row").filter({ hasText: "Гость с длинной темой" }),
-  ).toContainText(longTopic);
+  await expect(page.getByRole("row").filter({ hasText: "Гость с длинной темой" })).toContainText(
+    longTopic,
+  );
 });
