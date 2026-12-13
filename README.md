@@ -163,6 +163,12 @@ curl -s localhost:3000/api/bookings                  # 200, [{ eventType: { id, 
 
 Для повтора укажите в `replay` числовой ID завершённого запуска `audit` из `main` с доступным артефактом. Для отдельной учебной демонстрации включите `training` без `replay`: вымышленная проблема контраста не считается дефектом сайта и не смешивается с реальными задачами.
 
+#### Проверка запуска и личные выводы
+
+[Первый ручной запуск из main](https://github.com/illdv/ai-for-developers-project-387/actions/runs/49178934457) проверил обе страницы Render. Lighthouse отметил контраст текста ([главная](https://github.com/illdv/ai-for-developers-project-387/issues/26), [владелец](https://github.com/illdv/ai-for-developers-project-387/issues/28)) и отсутствие единственной основной области страницы ([главная](https://github.com/illdv/ai-for-developers-project-387/issues/27), [владелец](https://github.com/illdv/ai-for-developers-project-387/issues/29)). Все четыре задачи получили `needs-triage`. [Повтор из main](https://github.com/illdv/ai-for-developers-project-387/actions/runs/49179225995) нашёл те же четыре задачи. SHA-256 обоих `report.json`: `21b90338a0f7d6a1309487c34e84fd3caefe8bb577bdd85229550b83dcd564f3`.
+
+На одном и том же отчёте агент в первый раз назвал реальный замер учебным, а при повторе — нет. Я решил оставить модели объяснение проблем, а источник данных и поиск дублей доверить коду. Для проверки выбрал повтор сохранённого JSON: формулировки изменились, но новых задач и комментариев не появилось.
+
 ## Деплой
 
 Сервис `call-calendar` на [Render](https://render.com) (бесплатный тариф, регион Frankfurt) собирается по `Dockerfile` из ветки `main`; каждый push в `main` выкатывается автоматически. Порт задаёт Render через `PORT`, других переменных окружения нет.
