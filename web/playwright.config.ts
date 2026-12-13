@@ -37,14 +37,23 @@ const stands = (JSON.parse(process.env.E2E_PORTS) as { api: number; web: number 
   }),
 );
 
+const recordEvidence = process.env.GITHUB_EVENT_NAME === "pull_request";
+
 // Браузерный сценарий: собранный фронтенд (vite preview, /api проксируется)
 // и настоящий сервер с системными часами.
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: !!process.env.CI,
   workers: 1,
-  reporter: process.env.CI ? "github" : "list",
-  use: { trace: "retain-on-failure" },
+  reporter: recordEvidence
+    ? [["github"], ["json", { outputFile: "test-results/results.json" }]]
+    : process.env.CI
+      ? "github"
+      : "list",
+  use: {
+    trace: recordEvidence ? "on" : "retain-on-failure",
+    screenshot: recordEvidence ? "on" : "off",
+  },
   projects: stands.map(({ spec, webUrl }) => ({
     name: spec.replace(".spec.ts", ""),
     testMatch: spec,

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
@@ -8,7 +9,7 @@ const workflow = parse(readFileSync(".github/workflows/opencode.yml", "utf8"));
 const job = workflow.jobs.opencode;
 const origin = job.steps.find((step) => step.id === "origin");
 const checkout = job.steps.find((step) => step.uses?.startsWith("actions/checkout@"));
-const agent = job.steps.find((step) => step.uses?.startsWith("anomalyco/opencode/github@"));
+const agent = job.steps.find((step) => step.id === "agent");
 const owner = "alice";
 const repository = "alice/calendar";
 
@@ -95,9 +96,62 @@ for (const [channel, event] of Object.entries({
     const github = { repository, event };
     assert.equal(allows(origin.if, { github }), true);
     for (const head_repo of [repository, "outsider/calendar", undefined]) {
-      const steps = { origin: { outputs: { head_repo } } };
+      const steps = {
+        origin: { outputs: { head_repo } },
+        budget: { outputs: { allowed: "true" } },
+      };
       assert.equal(allows(checkout.if, { github, steps }), head_repo === repository);
       assert.equal(allows(agent.if, { github, steps }), head_repo === repository);
+      steps.budget.outputs.allowed = "false";
+      assert.equal(allows(agent.if, { github, steps }), false);
+    }
+  });
+}
+
+const review = parse(readFileSync(".github/workflows/review.yml", "utf8"));
+for (const [author, actor, head, expected] of [
+  [owner, owner, repository, true],
+  ["opencode-agent[bot]", "opencode-agent[bot]", repository, true],
+  ["other[bot]", owner, repository, false],
+  [owner, "outsider", repository, false],
+  [owner, owner, "outsider/calendar", false],
+]) {
+  test(`review: ${author} / ${actor} / ${head}`, () => {
+    const github = {
+      repository,
+      repository_owner: owner,
+      triggering_actor: actor,
+      event: { pull_request: { user: { login: author }, head: { repo: { full_name: head } } } },
+    };
+    assert.equal(allows(review.jobs.review.if, { github }), expected);
+  });
+}
+
+for (const [attempt, expected] of [
+  [2, "true"],
+  [3, "false"],
+  [4, null],
+]) {
+  test(`shared budget: current attempt ${attempt}, three older attempts`, () => {
+    const history = [
+      [5, "opencode PR 4", Math.min(attempt, 3)],
+      [4, "opencode PR 41", 5],
+      [3, "opencode", 10],
+      [2, "opencode PR 4", 2],
+      [2, "opencode PR 4", 2],
+      [1, "opencode PR 4", 1],
+    ];
+    const result = spawnSync(process.execPath, ["scripts/budget.mjs"], {
+      input: history.map((row) => JSON.stringify(row)).join("\n"),
+      env: { NUMBER: "4", GITHUB_RUN_ID: "5", GITHUB_RUN_ATTEMPT: String(attempt) },
+      encoding: "utf8",
+    });
+    if (expected === null) {
+      assert.match(result.stderr, /Current attempt missing/);
+      assert.notEqual(result.status, 0);
+    } else {
+      assert.equal(result.status, 0);
+      assert.equal(result.stdout.trim(), `allowed=${expected}`);
     }
   });
 }

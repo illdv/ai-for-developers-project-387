@@ -1,0 +1,75 @@
+name: review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  review:
+    if: |
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.pull_request.user.login == github.repository_owner ||
+       github.event.pull_request.user.login == 'opencode-agent[bot]') &&
+      (github.triggering_actor == github.repository_owner ||
+       github.triggering_actor == github.event.pull_request.user.login)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+      checks: read
+      statuses: read
+      pull-requests: write
+    env:
+      NUMBER: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout trusted review instructions and tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Check reviewer availability on base
+        id: base
+        run: |
+          if test -s REVIEW.md; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Авторевью пропущено: в базовом коммите нет REVIEW.md.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Collect PR evidence
+        if: steps.base.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/review.mjs > "$RUNNER_TEMP/context.json"
+      - name: Install verified OpenCode CLI
+        if: steps.base.outputs.ready == 'true'
+        run: bash scripts/install-opencode.sh
+      - name: Independent review without tools or GitHub credentials
+        if: steps.base.outputs.ready == 'true'
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_PERMISSION: '{"*":"deny"}'
+        run: |
+          test -n "$OPENCODE_API_KEY"
+          cd "$RUNNER_TEMP"
+          cat "$GITHUB_WORKSPACE/REVIEW.md" context.json | opencode run --model opencode-go/deepseek-v4.1-flash --format json > events.jsonl
+          jq -esr 'if any(.type == "error") then error("Review failed") else map(select(.type == "text").part.text) | join("\n") | select(test("\\S")) end' events.jsonl > review.md
+      - name: Post review only on the checked revision
+        if: steps.base.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .head.sha)" = "$SHA"
+          { echo "### Авторевью · $SHA"; echo; cat "$RUNNER_TEMP/review.md"; } | gh pr comment "$NUMBER" --body-file -
