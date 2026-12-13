@@ -60,6 +60,39 @@ test("гость без темы: на экране успеха нет блок
   await expect(page.getByTestId("booking-topic")).toHaveCount(0);
 });
 
+test.describe("телефон 375 px: длинная тема звонка", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("длинная тема не раздвигает экран успеха по горизонтали", async ({ page, request }) => {
+    const type = await createType(request);
+    const slot = await firstFreeSlot(request, type.id);
+    // Лимит темы — 200 символов; без пробелов проверяем худший случай переноса.
+    const longTopic = "Т".repeat(200);
+
+    await page.goto(`/event-types/${type.id}`);
+    await openForm(page, slot.date);
+    await page.getByLabel("Имя").fill(guest.guestName);
+    await page.getByLabel("Email").fill(guest.guestEmail);
+    await page.getByLabel("Тема звонка").fill(longTopic);
+    await page.getByRole("button", { name: "Записаться" }).click();
+
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Вы записаны");
+    const topic = page.getByTestId("booking-topic");
+    await expect(topic).toHaveText(`Тема звонка: ${longTopic}`);
+
+    const root = page.locator("html");
+    const [scrollWidth, clientWidth] = await root.evaluate((el) => [
+      el.scrollWidth,
+      el.clientWidth,
+    ]);
+    expect(scrollWidth).toBe(clientWidth);
+
+    const box = (await topic.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+  });
+});
+
 test("владелец видит тему в списке предстоящих встреч", async ({ page, request }) => {
   const type = await createType(request);
   const { days } = (await (await request.get(`/api/event-types/${type.id}/slots`)).json()) as Slots;

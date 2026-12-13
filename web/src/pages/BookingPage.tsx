@@ -99,7 +99,9 @@ function BookingSuccess({
         <Text fw={700}>{eventType.title}</Text>
         <Text>{formatMeetingTime(booking.start, booking.end)} (МСК)</Text>
         {booking.topic ? (
-          <Text data-testid="booking-topic">Тема звонка: {booking.topic}</Text>
+          <Text data-testid="booking-topic" maw="100%" style={{ overflowWrap: "anywhere" }}>
+            Тема звонка: {booking.topic}
+          </Text>
         ) : null}
         <Text c="dimmed">
           {booking.guestName} · {booking.guestEmail}
