@@ -88,3 +88,77 @@ describe("список предстоящих встреч", () => {
     expect(starts).toEqual(["2026-12-08T15:00", "2026-12-09T10:00", "2026-12-21T18:00"]);
   });
 });
+
+describe("тема звонка в списке предстоящих встреч", () => {
+  const topicNow = at("2026-12-07T09:00");
+  let server: TestServer;
+
+  beforeAll(async () => {
+    server = await startServer(() => topicNow, seedEventTypes);
+  });
+
+  afterAll(() => server.close());
+
+  const bookTopic = (start: string, topic?: string) =>
+    callApi(
+      "createBooking",
+      `${server.baseUrl}/api/bookings`,
+      postJson({
+        eventTypeId: "30min",
+        start,
+        ...guest,
+        ...(topic === undefined ? {} : { topic }),
+      }),
+    );
+
+  const list = async () => {
+    const res = await callApi("listMeetings", `${server.baseUrl}/api/bookings`);
+    expect(res.status).toBe(200);
+    return res.body as { start: string; topic?: string }[];
+  };
+
+  it("встреча с темой: GET возвращает обрезанную тему", async () => {
+    const res = await bookTopic("2026-12-08T10:00", "  Обсудить проект  ");
+    expect(res.status).toBe(201);
+
+    expect(await list()).toContainEqual(
+      expect.objectContaining({ start: "2026-12-08T10:00", topic: "Обсудить проект" }),
+    );
+  });
+
+  it("встреча без темы: поля topic в списке нет", async () => {
+    const res = await bookTopic("2026-12-08T10:30");
+    expect(res.status).toBe(201);
+
+    const meeting = (await list()).find((item) => item.start === "2026-12-08T10:30");
+    expect(meeting).not.toHaveProperty("topic");
+  });
+
+  it("бронь с темой на занятое время не появляется в списке", async () => {
+    expect((await bookTopic("2026-12-08T11:00", "Первая тема")).status).toBe(201);
+    expect((await bookTopic("2026-12-08T11:00", "Вторая тема")).status).toBe(409);
+
+    const atTime = (await list()).filter((item) => item.start === "2026-12-08T11:00");
+    expect(atTime).toHaveLength(1);
+    expect(atTime[0]).toMatchObject({ topic: "Первая тема" });
+  });
+
+  it("гонка с темой: [201, 409], в списке одна встреча с темой победителя", async () => {
+    const body = {
+      eventTypeId: "30min",
+      start: "2026-12-08T11:30",
+      ...guest,
+      topic: "Тема гонки",
+    };
+
+    const responses = await Promise.all([
+      callApi("createBooking", `${server.baseUrl}/api/bookings`, postJson(body)),
+      callApi("createBooking", `${server.baseUrl}/api/bookings`, postJson(body)),
+    ]);
+    expect(responses.map((res) => res.status).sort()).toEqual([201, 409]);
+
+    const atTime = (await list()).filter((item) => item.start === "2026-12-08T11:30");
+    expect(atTime).toHaveLength(1);
+    expect(atTime[0]).toMatchObject({ topic: "Тема гонки" });
+  });
+});
