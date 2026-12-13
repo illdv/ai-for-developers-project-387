@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import { parse } from "yaml";
@@ -109,49 +111,112 @@ for (const [channel, event] of Object.entries({
 }
 
 const review = parse(readFileSync(".github/workflows/review.yml", "utf8"));
-for (const [author, actor, head, expected] of [
+const releaseBot = "github-actions[bot]";
+const releaseBranch = "release-please--branches--main--components--call-calendar";
+for (const [author, actor, head, expected, ref = "feature"] of [
+  [releaseBot, releaseBot, repository, true, releaseBranch],
+  [releaseBot, owner, repository, true, releaseBranch],
+  [releaseBot, releaseBot, repository, false],
+  [releaseBot, owner, repository, false, `${releaseBranch}-copy`],
+  [releaseBot, owner, "outsider/calendar", false, releaseBranch],
+  [releaseBot, "outsider", repository, false, releaseBranch],
+  ["other[bot]", owner, repository, false, releaseBranch],
   [owner, owner, repository, true],
   ["opencode-agent[bot]", "opencode-agent[bot]", repository, true],
   ["other[bot]", owner, repository, false],
   [owner, "outsider", repository, false],
   [owner, owner, "outsider/calendar", false],
 ]) {
-  test(`review: ${author} / ${actor} / ${head}`, () => {
+  test(`review: ${author} / ${actor} / ${head} / ${ref}`, () => {
     const github = {
       repository,
       repository_owner: owner,
       triggering_actor: actor,
-      event: { pull_request: { user: { login: author }, head: { repo: { full_name: head } } } },
+      event: {
+        pull_request: { user: { login: author }, head: { ref, repo: { full_name: head } } },
+      },
     };
     assert.equal(allows(review.jobs.review.if, { github }), expected);
   });
 }
 
+function budget(history, attempt = 1) {
+  return spawnSync(process.execPath, ["scripts/budget.mjs"], {
+    input: history.map((row) => JSON.stringify(row)).join("\n"),
+    env: { NUMBER: "4", GITHUB_RUN_ID: "5", GITHUB_RUN_ATTEMPT: String(attempt) },
+    encoding: "utf8",
+  });
+}
+
 for (const [attempt, expected] of [
-  [2, "true"],
-  [3, "false"],
-  [4, null],
+  [1, true],
+  [2, true],
+  [3, false],
 ]) {
-  test(`shared budget: current attempt ${attempt}, three older attempts`, () => {
-    const history = [
-      [5, "opencode PR 4", Math.min(attempt, 3)],
-      [4, "opencode PR 41", 5],
-      [3, "opencode", 10],
-      [2, "opencode PR 4", 2],
-      [2, "opencode PR 4", 2],
-      [1, "opencode PR 4", 1],
-    ];
-    const result = spawnSync(process.execPath, ["scripts/budget.mjs"], {
-      input: history.map((row) => JSON.stringify(row)).join("\n"),
-      env: { NUMBER: "4", GITHUB_RUN_ID: "5", GITHUB_RUN_ATTEMPT: String(attempt) },
+  test(`shared budget: ${attempt} current plus three older attempts`, () => {
+    const result = budget(
+      [
+        [5, "opencode PR 4", attempt],
+        [4, "opencode PR 41", 5],
+        [3, "opencode", 10],
+        [2, "opencode PR 4", 2],
+        [2, "opencode PR 4", 1],
+        [1, "opencode PR 4", 1],
+      ],
+      attempt,
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), `allowed=${expected}`);
+  });
+}
+
+test("the sixth attempt of a single run is denied even across overlapping pages", () => {
+  const result = budget(
+    [
+      [5, "opencode PR 4", 5],
+      [5, "opencode PR 4", 6],
+    ],
+    6,
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), "allowed=false");
+});
+
+for (const [id, title, count] of [
+  [4, "opencode PR 4", 1],
+  [5, "opencode PR 41", 1],
+  [5, "opencode PR 4", 2],
+  [5, "opencode PR 4", 0],
+  [5, "opencode PR 4", 1.5],
+  [5, "opencode PR 4", null],
+]) {
+  test(`missing or inconsistent history blocks admission: ${id}, ${title}, ${count}`, () => {
+    const result = budget([[id, title, count]]);
+    assert.notEqual(result.status, 0);
+    assert.equal(result.stdout, "");
+  });
+}
+
+const classify = job.steps.find((step) => step.id === "result");
+for (const [allowed, status, reason] of [
+  ["false", "", "limit_exhausted"],
+  ["", "", "infra"],
+  ["true", "", "infra"],
+  ["true", "124", "timeout"],
+  ["true", "137", "timeout"],
+  ["true", "1", "agent_failed"],
+  ["true", "0", ""],
+]) {
+  test(`PR report: allowed=${allowed}, status=${status} → ${reason || "no report"}`, (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "opencode-"));
+    t.after(() => rmSync(dir, { recursive: true }));
+    const output = join(dir, "output");
+    writeFileSync(output, "");
+    const result = spawnSync("bash", ["-ec", classify.run], {
+      env: { ALLOWED: allowed, STATUS: status, GITHUB_OUTPUT: output },
       encoding: "utf8",
     });
-    if (expected === null) {
-      assert.match(result.stderr, /Current attempt missing/);
-      assert.notEqual(result.status, 0);
-    } else {
-      assert.equal(result.status, 0);
-      assert.equal(result.stdout.trim(), `allowed=${expected}`);
-    }
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(output, "utf8").trim(), reason ? `reason=${reason}` : "");
   });
 }

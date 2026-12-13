@@ -16,11 +16,13 @@ jobs:
     if: |
       github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.pull_request.user.login == github.repository_owner ||
-       github.event.pull_request.user.login == 'opencode-agent[bot]') &&
+       github.event.pull_request.user.login == 'opencode-agent[bot]' ||
+       (github.event.pull_request.user.login == 'github-actions[bot]' &&
+        github.event.pull_request.head.ref == 'release-please--branches--main--components--call-calendar')) &&
       (github.triggering_actor == github.repository_owner ||
        github.triggering_actor == github.event.pull_request.user.login)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -40,34 +42,53 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
-      - name: Check reviewer availability on base
-        id: base
+      - name: Wait for CI on this PR and head SHA
+        timeout-minutes: 18
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if test -s REVIEW.md; then
-            echo 'ready=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'Авторевью пропущено: в базовом коммите нет REVIEW.md.' >> "$GITHUB_STEP_SUMMARY"
-          fi
+          endpoint="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$SHA&per_page=100"
+          while true; do
+            run=$(gh api "$endpoint" | jq -c --argjson number "$NUMBER" '
+              [.workflow_runs[] | select(any(.pull_requests[]; .number == $number))]
+              | max_by(.run_number)')
+            if [[ $(jq -r .status <<< "$run") == completed ]]; then
+              jq -r '"CI: \(.html_url) — \(.conclusion)"' <<< "$run" | tee -a "$GITHUB_STEP_SUMMARY"
+              jq -e '.conclusion == "success" or .conclusion == "failure" or .conclusion == "timed_out"' <<< "$run"
+              break
+            fi
+            sleep 15
+          done
       - name: Collect PR evidence
-        if: steps.base.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/review.mjs > "$RUNNER_TEMP/context.json"
       - name: Install verified OpenCode CLI
-        if: steps.base.outputs.ready == 'true'
         run: bash scripts/install-opencode.sh
       - name: Independent review without tools or GitHub credentials
-        if: steps.base.outputs.ready == 'true'
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_PERMISSION: '{"*":"deny"}'
         run: |
           test -n "$OPENCODE_API_KEY"
           cd "$RUNNER_TEMP"
-          cat "$GITHUB_WORKSPACE/REVIEW.md" context.json | opencode run --model opencode-go/deepseek-v4.1-flash --format json > events.jsonl
-          jq -esr 'if any(.type == "error") then error("Review failed") else map(select(.type == "text").part.text) | join("\n") | select(test("\\S")) end' events.jsonl > review.md
+          status=0
+          cat "$GITHUB_WORKSPACE/REVIEW.md" context.json | opencode run --model opencode-go/deepseek-v4.1-flash --variant low --format json > events.jsonl || status=$?
+          echo "OpenCode pipeline exit: $status"
+          jq -cs '
+            def count_type($t): map(select(.type == $t)) | length;
+            def numeric: if type == "number" then . else null end;
+            {events:length, texts:count_type("text"), errors:count_type("error"),
+             steps:[.[] | select(.type == "step_finish").part |
+               {reason:(.reason | if IN("stop","length","tool-calls","content-filter","error","other","unknown") then . else "unclassified" end),
+                input:(.tokens.input|numeric), output:(.tokens.output|numeric), reasoning:(.tokens.reasoning|numeric)}]}' events.jsonl
+          if (( status != 0 )); then exit "$status"; fi
+          jq -esr '
+            if any(.type == "error") then error("OpenCode reported an error") else . end |
+            if any(.type == "step_finish" and .part.reason == "length") then error("Review exceeded the output limit") else . end |
+            map(select(.type == "text").part.text) | join("\n") |
+            if test("\\S") then . else error("OpenCode returned no review text") end' events.jsonl > review.md
       - name: Post review only on the checked revision
-        if: steps.base.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
