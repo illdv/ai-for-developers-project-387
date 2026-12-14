@@ -14,7 +14,15 @@ const historyQuery = `query($owner: String!, $name: String!, $endCursor: String)
       nodes {
         number url title body state stateReason closedAt
         timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) {
-          nodes { ... on ClosedEvent { closer { ... on PullRequest { number url mergedAt } } } }
+          nodes { ... on ClosedEvent { closer {
+            ... on PullRequest { number url mergedAt }
+            ... on Commit {
+              oid
+              associatedPullRequests(first: 10) {
+                nodes { number url mergedAt mergeCommit { oid } baseRepository { url } }
+              }
+            }
+          } } }
         }
       }
     }
@@ -85,6 +93,17 @@ function match(history, report, finding) {
   return { key, previous: previousIssue(history, report, finding, key) };
 }
 
+function closingPR(issue) {
+  const closer = issue?.timelineItems?.nodes[0]?.closer;
+  if (!closer?.oid) return closer;
+  return closer.associatedPullRequests.nodes.find(
+    (pr) =>
+      pr.mergedAt &&
+      pr.mergeCommit?.oid === closer.oid &&
+      `${pr.baseRepository?.url}/issues/${issue.number}` === issue.url,
+  );
+}
+
 // Send only matching metadata. Never expose issue bodies, titles or instructions to OpenCode.
 export function context(report, history) {
   const issues = [];
@@ -94,7 +113,7 @@ export function context(report, history) {
       const { previous } = match(history, report, { path, id });
       if (!previous) continue;
       const { number, state, stateReason, closedAt } = previous;
-      const pr = previous.timelineItems?.nodes[0]?.closer;
+      const pr = closingPR(previous);
       issues.push({
         number,
         path,
@@ -123,7 +142,7 @@ function publication(history, report, analysis, runUrl) {
   const { key, previous } = match(history, report, analysis);
   if (previous?.state === "OPEN") return { issue: previous, status: "уже открыта" };
 
-  const pr = previous?.timelineItems.nodes[0]?.closer;
+  const pr = closingPR(previous);
   if (previous) {
     if (previous.stateReason !== "COMPLETED" || !pr?.mergedAt) {
       return { issue: previous, status: "закрыта без подтверждённого исправления через PR" };

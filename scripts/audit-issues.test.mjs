@@ -148,6 +148,28 @@ test("only a fresh measurement after a closing merge creates a linked regression
   assert.deepEqual(replay.created, []);
 });
 
+test("a closing commit must be the merged PR's own merge commit in this repository", async () => {
+  const merge = { ...pr, mergeCommit: { oid: "abc" }, baseRepository: { url: repo } };
+  const closedBy = (...nodes) => ({
+    ...fixed,
+    timelineItems: { nodes: [{ closer: { oid: "abc", associatedPullRequests: { nodes } } }] },
+  });
+  const unrelated = [
+    { ...merge, mergeCommit: { oid: "different" } },
+    { ...merge, baseRepository: { url: "https://github.com/alice/fork" } },
+    { ...merge, mergedAt: null },
+  ];
+  const skipped = tracker(closedBy(...unrelated));
+  await publishFindings(report, [{ ...analysis, decision: "known", issue: 5 }], run, skipped);
+  assert.deepEqual(skipped.created, []);
+  const history = [closedBy(...unrelated, merge)];
+  assert.equal(context(report, history).issues[0].pr, 6);
+  const existing = tracker(...history);
+  await publishFindings(report, [{ ...analysis, decision: "regression", issue: 5 }], run, existing);
+  assert.ok(existing.created[0].body.includes(pr.url));
+  assert.ok(existing.created[0].body.includes(fixed.url));
+});
+
 for (const [reason, change] of [
   ["manually closed after reopening", { timelineItems: { nodes: [{ closer: null }] } }],
   ["closed by a commit, not a PR", { timelineItems: { nodes: [{ closer: {} }] } }],
