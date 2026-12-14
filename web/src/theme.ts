@@ -10,7 +10,8 @@ const dimmed = "#736f7d";
 
 export const theme: MantineThemeOverride = {
   // Дефолтный blue-6 (#228be6) даёт 3.55:1 с белым — ниже AA. blue-8 (#1971c2) — ≈5.02:1.
-  primaryShade: { light: 8, dark: 6 },
+  // В тёмной схеме остаётся дефолтный 8, чтобы не менять её (вне объёма).
+  primaryShade: { light: 8, dark: 8 },
 };
 
 export const cssVariablesResolver: CSSVariablesResolver = (theme) => {

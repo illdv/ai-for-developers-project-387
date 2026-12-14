@@ -48,40 +48,46 @@ test("/event-types/intro: вторичный текст читается, еди
   await expectAccessible(page);
 });
 
-test("/owner без встреч: пустое состояние читается, единственный main", async ({ page }) => {
-  await page.goto("/owner");
-  const main = await expectSingleMain(page);
-  await expect(main.getByRole("heading", { name: "Создать тип встречи" })).toBeVisible();
-  await expect(main.getByText("Предстоящих встреч нет")).toBeVisible();
-  await expect(main.getByText("Ссылка: /event-types/…")).toBeVisible();
-  await expect(main.getByText("Необязательно")).toBeVisible();
-  await expectAccessible(page);
-});
+// Сервер общий на файл: пустое состояние проверяем до брони, заполненный
+// список — после. serial делает этот порядок явным.
+test.describe("owner: пустой и заполненный список", () => {
+  test.describe.configure({ mode: "serial" });
 
-test("/owner со встречей: таблица и подсказки читаются, единственный main", async ({
-  page,
-  request,
-}) => {
-  const { days } = (await (await request.get("/api/event-types/intro/slots")).json()) as Slots;
-  const { date, slots } = days.find((day) => day.slots.length > 0)!;
-  const guest = { name: "Анна", email: "anna@example.com" };
-  const booked = await request.post("/api/bookings", {
-    data: {
-      eventTypeId: "intro",
-      start: `${date}T${slots[0]}`,
-      guestName: guest.name,
-      guestEmail: guest.email,
-    },
+  test("/owner без встреч: пустое состояние читается, единственный main", async ({ page }) => {
+    await page.goto("/owner");
+    const main = await expectSingleMain(page);
+    await expect(main.getByRole("heading", { name: "Создать тип встречи" })).toBeVisible();
+    await expect(main.getByText("Предстоящих встреч нет")).toBeVisible();
+    await expect(main.getByText("Ссылка: /event-types/…")).toBeVisible();
+    await expect(main.getByText("Необязательно")).toBeVisible();
+    await expectAccessible(page);
   });
-  expect(booked.status()).toBe(201);
 
-  await page.goto("/owner");
-  const main = await expectSingleMain(page);
-  await expect(main.getByRole("heading", { name: "Создать тип встречи" })).toBeVisible();
-  await expect(main.getByText(guest.name)).toBeVisible();
-  await expect(main.getByText(guest.email)).toBeVisible();
-  await expect(main.getByText("30 мин")).toBeVisible();
-  await expect(main.getByText("Ссылка: /event-types/…")).toBeVisible();
-  await expect(main.getByText("Необязательно")).toBeVisible();
-  await expectAccessible(page);
+  test("/owner со встречей: таблица и подсказки читаются, единственный main", async ({
+    page,
+    request,
+  }) => {
+    const { days } = (await (await request.get("/api/event-types/intro/slots")).json()) as Slots;
+    const { date, slots } = days.find((day) => day.slots.length > 0)!;
+    const guest = { name: "Анна", email: "anna@example.com" };
+    const booked = await request.post("/api/bookings", {
+      data: {
+        eventTypeId: "intro",
+        start: `${date}T${slots[0]}`,
+        guestName: guest.name,
+        guestEmail: guest.email,
+      },
+    });
+    expect(booked.status()).toBe(201);
+
+    await page.goto("/owner");
+    const main = await expectSingleMain(page);
+    await expect(main.getByRole("heading", { name: "Создать тип встречи" })).toBeVisible();
+    await expect(main.getByText(guest.name)).toBeVisible();
+    await expect(main.getByText(guest.email)).toBeVisible();
+    await expect(main.getByText("30 мин")).toBeVisible();
+    await expect(main.getByText("Ссылка: /event-types/…")).toBeVisible();
+    await expect(main.getByText("Необязательно")).toBeVisible();
+    await expectAccessible(page);
+  });
 });
