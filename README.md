@@ -7,7 +7,7 @@
 Учебный проект Хекслета: https://ru.hexlet.io/programs/ai-for-developers
 Как это должно работать: https://files.hexlet.app/a/2ipc5m
 
-**Опубликовано:** https://call-calendar-mojh.onrender.com — гость: главная, владелец: [`/owner`](https://call-calendar-mojh.onrender.com/owner). Бесплатный тариф Render засыпает после 15 минут без запросов: первый запрос после паузы отвечает до минуты. Если адрес недоступен — запуск локально или в Docker, см. «Установка» и «Использование».
+**Опубликовано:** https://call-calendar-387-v5xs.onrender.com — гость: главная, владелец: [`/owner`](https://call-calendar-387-v5xs.onrender.com/owner). Бесплатный тариф Render засыпает после 15 минут без запросов: первый запрос после паузы отвечает до минуты. Если адрес недоступен — запуск локально или в Docker, см. «Установка» и «Использование».
 
 **Происхождение.** Приложение перенесено с историей коммитов из первого проекта [illdv/ai-for-developers-project-386](https://github.com/illdv/ai-for-developers-project-386). Исходная спецификация — [386#11](https://github.com/illdv/ai-for-developers-project-386/issues/11), тикеты реализации — [issues 386](https://github.com/illdv/ai-for-developers-project-386/issues?q=is%3Aissue), решения — `docs/adr/`, план — `docs/plan.md`, словарь — `GLOSSARY.md`. Номера `#N` в истории коммитов до переноса относятся к трекеру 386; новые задачи — в [issues этого репозитория](https://github.com/illdv/ai-for-developers-project-387/issues).
 
@@ -155,7 +155,7 @@ curl -s localhost:3000/api/bookings                  # 200, [{ eventType: { id, 
 
 [Actions → audit](https://github.com/illdv/ai-for-developers-project-387/actions/workflows/audit.yml) запускается по понедельникам в 06:17 МСК (03:17 UTC). Владелец может выбрать **Run workflow → main**. Оставьте поля пустыми для нового замера. Одновременно выполняется один аудит; лимиты сбора, анализа и публикации — 15, 15 и 5 минут.
 
-[Workflow](.github/workflows/audit.yml) прогревает опубликованный [календарь](https://call-calendar-mojh.onrender.com) (`APP_URL` в Actions Variables), проверяет `/`, `/owner` и их API. Это замер развёрнутого приложения, а не сборки текущего SHA. Lighthouse отмечает проваленные бинарные проверки Accessibility и Best Practices с ненулевым весом и LCP, CLS или TBT с оценкой ниже 0,5. Отсутствие данных не означает, что проблема исправлена.
+[Workflow](.github/workflows/audit.yml) прогревает опубликованный [календарь](https://call-calendar-387-v5xs.onrender.com) (`APP_URL` в Actions Variables), проверяет `/`, `/owner` и их API. Это замер развёрнутого приложения, а не сборки текущего SHA. Lighthouse отмечает проваленные бинарные проверки Accessibility и Best Practices с ненулевым весом и LCP, CLS или TBT с оценкой ниже 0,5. Отсутствие данных не означает, что проблема исправлена.
 
 В **Artifacts → lighthouse** на 30 дней сохраняются обезличенные измерения `report.json` и их представление `report.html`. Для отмеченных узлов в JSON остаются только типы элементов и их количество. Тексты, селекторы, скриншоты и данные встреч не сохраняются.
 
@@ -163,7 +163,7 @@ curl -s localhost:3000/api/bookings                  # 200, [{ eventType: { id, 
 
 Перед созданием задачи проверяется история открытых и закрытых issues по пути и ID проверки Lighthouse. Повтор не добавляет комментарии. Если прошлую задачу закрыл смерженный PR, более поздний замер той же проблемы создаёт регрессию со ссылками на оба. Находки получают `needs-triage`; брать ли их в работу, решает человек.
 
-Для повтора укажите в `replay` числовой ID завершённого запуска `audit` из `main` с доступным артефактом. Учебные режимы не обращаются к Render: `training` показывает исправленный пример без находок, `regression` возвращает проблему контраста на `/` и имитирует отсутствие данных на `/owner`. Выберите только один режим. Учебные задачи не смешиваются с реальными.
+Для повтора укажите в `replay` числовой ID завершённого запуска `audit` из `main` с доступным артефактом для текущего адреса `APP_URL`. Прогоны на старом адресе первого проекта сохранены как история. Учебные режимы не обращаются к Render: `training` показывает исправленный пример без находок, `regression` возвращает проблему контраста на `/` и имитирует отсутствие данных на `/owner`. Выберите только один режим. Учебные задачи не смешиваются с реальными.
 
 #### Проверка запуска и личные выводы
 
@@ -195,9 +195,7 @@ curl -s localhost:3000/api/bookings                  # 200, [{ eventType: { id, 
 
 ## Деплой
 
-Сервис `call-calendar` на [Render](https://render.com) (бесплатный тариф, регион Frankfurt) собирается по `Dockerfile` из ветки `main`; каждый push в `main` выкатывается автоматически. Порт задаёт Render через `PORT`, других переменных окружения нет.
-
-Сервис создал агент через [MCP-сервер Render](https://render.com/docs/mcp-server) (`create_web_service`: runtime `docker`, plan `free`), он же проверяет деплой и логи (`list_deploys`, `list_logs`).
+Сервис `call-calendar-387` на [Render](https://render.com) (бесплатный тариф, регион Frankfurt) собирает `Dockerfile` из `main` этого репозитория и выкатывает каждый push автоматически. Порт задаёт Render через `PORT`, готовность проверяется по `/api/health`. Сервис первого проекта остался отдельным.
 
 **Подключение MCP** (агент [omp](https://github.com/can1357/oh-my-pi)). Проектный конфиг — `.omp/mcp.json`: хостинговый сервер `https://mcp.render.com/mcp`, ключ подставляется из переменной окружения, в репозитории его нет.
 
