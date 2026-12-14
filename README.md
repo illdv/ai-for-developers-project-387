@@ -195,7 +195,9 @@ curl -s localhost:3000/api/bookings                  # 200, [{ eventType: { id, 
 
 ## Деплой
 
-Сервис `call-calendar-387` на [Render](https://render.com) (бесплатный тариф, регион Frankfurt) собирает `Dockerfile` из `main` этого репозитория. Чтобы выкатить свежий коммит, в Render выберите **Manual Deploy → Deploy latest commit**. [Для автодеплоя](https://render.com/docs/deploys#automatic-deploys) Render требует подключённый GitHub, одного публичного URL репозитория недостаточно. Порт задаёт Render через `PORT`, готовность проверяется по `/api/health`. Сервис первого проекта остался отдельным.
+Сервис `call-calendar-387` на [Render](https://render.com) (бесплатный тариф, регион Frankfurt) собирает `Dockerfile` из `main` этого репозитория. После push в `main` [CI](.github/workflows/ci.yml) ждёт успешных `check` и `image`, затем передаёт точный проверенный SHA в Render через [Deploy Hook](https://render.com/docs/deploy-hooks). Если `main` уже ушёл вперёд, старый запуск не выкатывается. PR и теги выкладку не запускают. URL хука хранится в Actions Secret `RENDER_DEPLOY_HOOK_URL`. Сообщение `Render accepted deployment` в Actions подтверждает приём запроса, итог сборки видно в Render → Deploys.
+
+Порт задаёт Render через `PORT`, готовность проверяется по `/api/health`. Сервис первого проекта остался отдельным.
 
 После перехода на 387 [реальный аудит из `main`](https://github.com/illdv/ai-for-developers-project-387/actions/runs/49274590263) проверил `/` и `/owner`: находок не было. Отчёт — в артефакте `lighthouse`, вывод — в [журнале #24](https://github.com/illdv/ai-for-developers-project-387/issues/24#issuecomment-7697097645).
 
