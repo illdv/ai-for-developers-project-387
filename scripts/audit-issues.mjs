@@ -193,11 +193,9 @@ export async function publishFindings(report, analyses, runUrl, tracker = github
   const lines = [];
   const plans = analyses.map((item) => publication(history, report, item, runUrl));
   for (const [index, plan] of plans.entries()) {
-    const analysis = analyses[index];
     const issue = plan.issue ?? (await tracker.create(plan.create));
-    lines.push(
-      `- \`${analysis.path}\` · \`${analysis.id}\` — [#${issue.number}](${issue.url}): ${plan.status}`,
-    );
+    const { path, id } = analyses[index];
+    lines.push({ path, id, number: issue.number, url: issue.url, status: plan.status });
   }
   return lines;
 }
