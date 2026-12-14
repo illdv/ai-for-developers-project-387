@@ -88,3 +88,38 @@ jobs:
       - name: Container logs
         if: failure()
         run: docker logs app
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify the tested commit is still on top of main
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" == "$GITHUB_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping deployment: main has moved past $GITHUB_SHA."
+          fi
+      - name: Request deployment of the tested commit
+        if: steps.head.outputs.current == 'true'
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          hook_pattern='^https://api\.render\.com/deploy/srv-dcfsul8m7kps73fgrrmg\?key=[^[:space:]&#]+$'
+          if [[ ! "$RENDER_DEPLOY_HOOK_URL" =~ $hook_pattern ]]; then
+            echo "::error::RENDER_DEPLOY_HOOK_URL must be the deploy hook for call-calendar-387."
+            exit 1
+          fi
+          status=$(curl --silent --show-error --max-time 30 --request POST \
+            --output /dev/null --write-out '%{http_code}' \
+            --url "${RENDER_DEPLOY_HOOK_URL}&ref=${GITHUB_SHA}")
+          case "$status" in
+            200|202) echo "Render accepted deployment of $GITHUB_SHA (HTTP $status)." ;;
+            *) echo "::error::Render rejected deployment (HTTP $status)."; exit 1 ;;
+          esac
