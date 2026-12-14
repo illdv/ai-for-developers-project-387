@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { collect } from "./audit-collect.mjs";
 
-const app = "https://call-calendar-mojh.onrender.com";
+const app = "https://call-calendar-387-v5xs.onrender.com";
 const privateText = "guest@example.org";
 const shell = '<div id="root"></div>';
 const unavailable = (path) => ({ path, status: "unavailable", scores: {}, findings: [] });
@@ -36,6 +36,15 @@ async function setup(t, overrides = {}) {
     html: () => readFile(join(directory, "report/report.html"), "utf8"),
   };
 }
+
+test("Аудит 387 не обращается к деплою первого проекта", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", () => assert.fail("Unexpected network request"));
+  await assert.rejects(
+    collect({ APP_URL: "https://call-calendar-mojh.onrender.com" }),
+    /Unexpected APP_URL/,
+  );
+  assert.equal(fetch.mock.callCount(), 0);
+});
 
 function lighthouse(url) {
   const failed = {
