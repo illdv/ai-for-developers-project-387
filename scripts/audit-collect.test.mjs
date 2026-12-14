@@ -27,8 +27,11 @@ async function setup(t, overrides = {}) {
     return typeof response === "string" ? new Response(response) : Response.json(response);
   });
   return {
-    run: (spawn, training) =>
-      collect({ APP_URL: app, RUNNER_TEMP: directory, TRAINING: training }, spawn),
+    run: (spawn, training, regression) =>
+      collect(
+        { APP_URL: app, RUNNER_TEMP: directory, TRAINING: training, REGRESSION: regression },
+        spawn,
+      ),
     json: async () => JSON.parse(await readFile(join(directory, "report/report.json"), "utf8")),
     html: () => readFile(join(directory, "report/report.html"), "utf8"),
   };
@@ -38,7 +41,13 @@ function lighthouse(url) {
   const failed = {
     scoreDisplayMode: "binary",
     score: 0,
-    details: { items: [{ snippet: privateText }] },
+    details: {
+      items: [
+        { node: { path: "0,HTML,1,BODY,3,P", snippet: privateText, selector: privateText } },
+        { node: { path: "0,HTML,1,BODY,4,P", nodeLabel: privateText } },
+        { node: { path: `0,HTML,1,BODY,5,${privateText}` } },
+      ],
+    },
   };
   return {
     finalDisplayedUrl: url,
@@ -87,7 +96,7 @@ function lighthouse(url) {
 
 const success = (result) => ({ status: 0, stdout: JSON.stringify(result) });
 
-test("Только TRAINING=true создаёт отмеченный учебный отчёт без запросов и Chrome", async (t) => {
+test("Учебный пример исправлен, регрессия возвращает контраст и моделирует отсутствие данных", async (t) => {
   const audit = await setup(t);
   await audit.run(() => assert.fail("Учебный режим не запускает Lighthouse"), "true");
   assert.equal(fetch.mock.callCount(), 0);
@@ -96,11 +105,19 @@ test("Только TRAINING=true создаёт отмеченный учебн�
   assert.deepEqual(
     report.pages.map(({ path, findings }) => ({ path, findings })),
     [
-      { path: "/", findings: [{ id: "color-contrast", score: 0 }] },
+      { path: "/", findings: [] },
       { path: "/owner", findings: [] },
     ],
   );
   assert.match(await audit.html(), /Учебный отчёт Lighthouse — все данные вымышлены/);
+  await audit.run(undefined, "false", "true");
+  const regression = await audit.json();
+  assert.equal(regression.training, true);
+  assert.deepEqual(regression.pages[0].findings, [
+    { id: "color-contrast", score: 0, elements: { P: 1 } },
+  ]);
+  assert.deepEqual(regression.pages[1], unavailable("/owner"));
+  assert.equal(fetch.mock.callCount(), 0);
   await audit.run((_, [url]) => success(lighthouse(url)), "false");
   assert.equal((await audit.json()).training, undefined);
   assert.doesNotMatch(await audit.html(), /Учебный/);
@@ -124,8 +141,8 @@ test("Сохраняет только оценки, метрики и значи
         "total-blocking-time": 3500,
       },
       findings: [
-        { id: "color-contrast", score: 0 },
-        { id: "doctype", score: 0 },
+        { id: "color-contrast", score: 0, elements: { P: 2, OTHER: 1 } },
+        { id: "doctype", score: 0, elements: { P: 2, OTHER: 1 } },
         { id: "largest-contentful-paint", score: 0.49 },
         { id: "total-blocking-time", score: 0 },
       ],

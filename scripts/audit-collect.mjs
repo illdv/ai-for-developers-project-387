@@ -64,6 +64,25 @@ function score(value) {
   return value;
 }
 
+// Never forward selectors, text, attributes, or user-defined element names.
+const tags = new Set(
+  "HTML BODY MAIN HEADER FOOTER NAV SECTION ARTICLE DIV SPAN A P BUTTON LABEL INPUT TEXTAREA SELECT H1 H2 H3 H4 UL LI TABLE TH TD TIME SMALL STRONG".split(
+    " ",
+  ),
+);
+
+function affectedElements(audit) {
+  const counts = new Map();
+  for (const item of audit.details?.items ?? []) {
+    const path = item.node?.path;
+    if (!path) continue;
+    const tag = path.slice(path.lastIndexOf(",") + 1);
+    const kind = tags.has(tag) ? tag : "OTHER";
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  return Object.fromEntries(counts);
+}
+
 function measure({ path, api }, spawn) {
   // В сыром отчёте есть DOM, скриншоты и данные гостей. Не пишем его даже во временный файл.
   const { status, error, stdout } = spawn(
@@ -115,7 +134,7 @@ function measure({ path, api }, spawn) {
         throw new Error(`Lighthouse audit failed for ${path}`);
       if (audit.scoreDisplayMode === "binary" && score(audit.score) === 0) {
         if (!/^[a-z0-9-]+$/.test(id)) throw new Error("Invalid Lighthouse audit ID");
-        page.findings.push({ id, score: 0 });
+        page.findings.push({ id, score: 0, elements: affectedElements(audit) });
       }
     }
   }
@@ -144,18 +163,22 @@ ${issues ? `<h3>Находки (оценка от 0 до 1)</h3><ul>${issues}</u
 <h1>${title}</h1><p>${app} · ${measuredAt}</p>${sections.join("\n")}</html>\n`;
 }
 
-function trainingPages() {
-  return routes.map(({ path }) => ({
-    path,
-    status: "ok",
-    scores: { performance: 1, accessibility: path === "/" ? 0.94 : 1, "best-practices": 1 },
-    metrics: {
-      "largest-contentful-paint": 1000,
-      "cumulative-layout-shift": 0,
-      "total-blocking-time": 0,
-    },
-    findings: path === "/" ? [{ id: "color-contrast", score: 0 }] : [],
-  }));
+function trainingPages(regression) {
+  return routes.map(({ path }) => {
+    if (regression && path === "/owner")
+      return { path, status: "unavailable", scores: {}, findings: [] };
+    return {
+      path,
+      status: "ok",
+      scores: { performance: 1, accessibility: regression ? 0.94 : 1, "best-practices": 1 },
+      metrics: {
+        "largest-contentful-paint": 1000,
+        "cumulative-layout-shift": 0,
+        "total-blocking-time": 0,
+      },
+      findings: regression ? [{ id: "color-contrast", score: 0, elements: { P: 1 } }] : [],
+    };
+  });
 }
 
 async function measurePages(spawn) {
@@ -173,13 +196,13 @@ async function measurePages(spawn) {
   return pages;
 }
 
-export async function collect({ APP_URL, RUNNER_TEMP, TRAINING }, spawn = spawnSync) {
+export async function collect({ APP_URL, RUNNER_TEMP, TRAINING, REGRESSION }, spawn = spawnSync) {
   if (APP_URL !== app) throw new Error("Unexpected APP_URL");
   if (!RUNNER_TEMP || !isAbsolute(RUNNER_TEMP)) throw new Error("Expected absolute RUNNER_TEMP");
   const report = { app, measuredAt: new Date().toISOString() };
-  if (TRAINING === "true") {
+  if (TRAINING === "true" || REGRESSION === "true") {
     report.training = true;
-    report.pages = trainingPages();
+    report.pages = trainingPages(REGRESSION === "true");
   } else {
     report.pages = await measurePages(spawn);
   }

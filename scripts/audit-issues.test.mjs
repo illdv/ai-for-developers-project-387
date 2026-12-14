@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { publishFindings } from "./audit-issues.mjs";
+import { context, publishFindings } from "./audit-issues.mjs";
 
 const app = "https://call-calendar-mojh.onrender.com";
 const repo = "https://github.com/alice/calendar";
@@ -9,6 +9,8 @@ const finding = { id: "color-contrast", score: 0 };
 const analysis = {
   path: "/owner",
   id: finding.id,
+  decision: "new",
+  issue: null,
   problem: "Текст сливается с фоном.",
   action: "Увеличить контраст текста.",
 };
@@ -131,7 +133,12 @@ test("root does not match /owner, slashes in URLs or a different issue's marked 
 
 test("only a fresh measurement after a closing merge creates a linked regression", async () => {
   const existing = tracker(fixed);
-  const lines = await publishFindings(report, [analysis], run, existing);
+  const lines = await publishFindings(
+    report,
+    [{ ...analysis, decision: "regression", issue: 5 }],
+    run,
+    existing,
+  );
   const [regression] = existing.created;
   assert.ok(regression.body.includes(fixed.url));
   assert.ok(regression.body.includes(pr.url));
@@ -175,6 +182,35 @@ test("training findings are marked and never deduplicate against real issues in 
   await publishFindings(report, [analysis], run, repeated);
   assert.equal(repeated.created.length, 1);
   assert.doesNotMatch(repeated.created[0].title, /Учебная/);
+});
+
+test("model sees matching closure metadata but not issue prose or unrelated issues", () => {
+  const input = context(report, [{ ...issue, title: "Other task" }, fixed]);
+  assert.deepEqual(input.issues, [
+    {
+      number: 5,
+      path: "/owner",
+      id: finding.id,
+      state: "CLOSED",
+      stateReason: "COMPLETED",
+      closedAt: fixed.closedAt,
+      pr: 6,
+      mergedAt: pr.mergedAt,
+    },
+  ]);
+  assert.deepEqual(context({ ...report, training: true }, [fixed]).issues, []);
+});
+
+test("refuse an unconfirmed regression or a hallucinated match before creating issues", async () => {
+  for (const [history, proposal] of [
+    [[fixed], analysis],
+    [[fixed], { ...analysis, decision: "regression", issue: 42 }],
+    [[], { ...analysis, decision: "known", issue: 5 }],
+  ]) {
+    const existing = tracker(...history);
+    await assert.rejects(publishFindings(report, [proposal], run, existing), /Unconfirmed/);
+    assert.deepEqual(existing.created, []);
+  }
 });
 
 test("unavailable and clean pages need no issue operations", async () => {

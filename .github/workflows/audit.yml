@@ -10,7 +10,11 @@ on:
         type: string
         required: false
       training:
-        description: "Учебная находка вместо реального замера"
+        description: "Учебный пример после исправления, без находок"
+        type: boolean
+        default: false
+      regression:
+        description: "Учебный возврат ошибки на / и отсутствие данных на /owner"
         type: boolean
         default: false
 
@@ -23,6 +27,7 @@ env:
   APP_URL: ${{ vars.APP_URL }}
   REPLAY: ${{ inputs.replay }}
   TRAINING: ${{ inputs.training }}
+  REGRESSION: ${{ inputs.regression }}
 
 jobs:
   report:
@@ -40,17 +45,23 @@ jobs:
         with:
           node-version: "26.13.0"
           package-manager-cache: false
+      - name: Choose only one measurement mode
+        run: |
+          if [[ "$TRAINING" == true && "$REGRESSION" == true ]] || [[ -n "$REPLAY" && ( "$REGRESSION" == true || "$TRAINING" == true ) ]]; then
+            echo "Choose only one of replay, training or regression" >&2
+            exit 1
+          fi
       - name: Verify replay source
         if: inputs.replay != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$REPLAY" =~ ^[1-9][0-9]*$ && "$TRAINING" != true ]]
+          [[ "$REPLAY" =~ ^[1-9][0-9]*$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REPLAY" > "$RUNNER_TEMP/source.json"
           jq -e --arg repo "$GITHUB_REPOSITORY" '.path == ".github/workflows/audit.yml" and .head_branch == "main" and .head_repository.full_name == $repo and (.event == "schedule" or .event == "workflow_dispatch") and .status == "completed"' "$RUNNER_TEMP/source.json"
           gh run download "$REPLAY" --repo "$GITHUB_REPOSITORY" --name lighthouse --dir "$RUNNER_TEMP/report"
       - name: Install Lighthouse
-        if: inputs.replay == '' && !inputs.training
+        if: inputs.replay == '' && !inputs.training && !inputs.regression
         run: npm ci --workspaces=false --ignore-scripts --no-audit --no-fund
       - name: Measure calendar
         if: inputs.replay == ''
@@ -72,6 +83,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      issues: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,6 +93,14 @@ jobs:
         with:
           name: lighthouse
           path: ${{ runner.temp }}/report
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.13.0"
+          package-manager-cache: false
+      - name: Collect matching issue metadata without user text
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/audit-issues.mjs "$RUNNER_TEMP/report/report.json" > "$RUNNER_TEMP/context.json"
       - run: bash scripts/install-opencode.sh
       - name: Analyze measurements without tools
         env:
@@ -87,16 +108,22 @@ jobs:
           OPENCODE_PERMISSION: '{"*":"deny"}'
           PROMPT: |
             Разбери измерения Lighthouse календаря. Верни только валидный JSON без Markdown:
-            {"analyses":[{"path":"/","id":"точный id","problem":"проблема и последствия","action":"конкретное действие для проверки или исправления"}]}.
+            {"summary":"краткий вывод о состоянии страниц","analyses":[{"path":"/","id":"точный id","decision":"new","issue":null,"problem":"проблема и последствия","action":"конкретное действие"}]}.
+            Сравни каждую находку с issues по паре path и id. Без совпадения предложи создать задачу (decision=new, issue=null).
+            При совпадении укажи числовой номер issue и decision=known, не создавай дубль.
+            Исключение: если state=CLOSED, stateReason=COMPLETED и measuredAt строго позже и closedAt, и mergedAt закрывшего PR,
+            предложи новую задачу о регрессии (decision=regression, issue=номер прежней задачи).
             На каждый элемент findings дай ровно одну запись, сохрани path и id. Не добавляй других находок.
             Если findings пусты, analyses — пустой массив. unavailable означает отсутствие данных, не исправление.
-            Объясняй только находки. Не определяй источник отчёта, не выдумывай элементы страницы или причины без доказательств.
+            В summary дай одно предложение о находках или их отсутствии и отдельно отметь недоступные страницы, если есть.
+            Не упоминай источник, среду, тип запуска, номера задач и учебный статус. Не угадывай причины.
+            elements — количество отмеченных узлов по тегам, не доказательство отсутствия или наличия конкретного текста.
             Все тексты по-русски, кратко, без ссылок, упоминаний, команд, разметки и переносов строк.
         shell: bash
         run: |
           test -n "$OPENCODE_API_KEY"
           cd "$RUNNER_TEMP"
-          { echo "$PROMPT"; jq '{pages}' report/report.json; } | opencode run --model opencode-go/deepseek-v4.1-flash --variant low --format json > events.jsonl
+          { echo "$PROMPT"; cat context.json; } | opencode run --model opencode-go/deepseek-v4.1-flash --variant low --format json > events.jsonl
           jq -es 'if any(.type == "error" or (.type == "step_finish" and .part.reason == "length")) then error("Audit failed or truncated") else map(select(.type == "text").part.text) | join("") | fromjson end' events.jsonl > analysis.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

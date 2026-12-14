@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
@@ -79,12 +80,47 @@ function previousIssue(history, report, { path, id }, key) {
   return latest;
 }
 
+function match(history, report, finding) {
+  const key = `${report.training ? "training:" : ""}${finding.path}:${finding.id}`;
+  return { key, previous: previousIssue(history, report, finding, key) };
+}
+
+// Send only matching metadata. Never expose issue bodies, titles or instructions to OpenCode.
+export function context(report, history) {
+  const issues = [];
+  for (const page of report.pages) {
+    for (const { id } of page.findings) {
+      const path = page.path;
+      const { previous } = match(history, report, { path, id });
+      if (!previous) continue;
+      const { number, state, stateReason, closedAt } = previous;
+      const pr = previous.timelineItems?.nodes[0]?.closer;
+      issues.push({
+        number,
+        path,
+        id,
+        state,
+        stateReason,
+        closedAt,
+        pr: pr?.number,
+        mergedAt: pr?.mergedAt,
+      });
+    }
+  }
+  return { pages: report.pages, measuredAt: report.measuredAt, issues };
+}
+
+if (import.meta.main) {
+  const report = JSON.parse(readFileSync(process.argv[2], "utf8"));
+  const history = report.pages.some((page) => page.findings.length) ? await github.history() : [];
+  console.log(JSON.stringify(context(report, history)));
+}
+
 function publication(history, report, analysis, runUrl) {
   const { app, measuredAt } = report;
   const { path, id, problem, action } = analysis;
   const training = report.training === true;
-  const key = `${training ? "training:" : ""}${path}:${id}`;
-  const previous = previousIssue(history, report, analysis, key);
+  const { key, previous } = match(history, report, analysis);
   if (previous?.state === "OPEN") return { issue: previous, status: "уже открыта" };
 
   const pr = previous?.timelineItems.nodes[0]?.closer;
@@ -98,14 +134,21 @@ function publication(history, report, analysis, runUrl) {
     }
   }
 
+  const required = previous ? "regression" : "new";
+  if (analysis.decision !== required || analysis.issue !== (previous?.number ?? null)) {
+    throw new Error(`Unconfirmed ${required} decision for ${path}:${id}`);
+  }
+
   const page = report.pages.find((entry) => entry.path === path);
-  const { score } = page.findings.find((finding) => finding.id === id);
+  const { score, elements } = page.findings.find((finding) => finding.id === id);
+  const counts = Object.entries(elements ?? {}).map(([tag, count]) => `${tag} × ${count}`);
   const body = [
     `<!-- lighthouse:${key} -->`,
     ...(training
       ? ["**Учебная находка по подготовленному отчёту. Это не подтверждённый дефект приложения.**"]
       : []),
     `Lighthouse: [${app}${path}](${app}${path}), \`${id}\` — ${score} из 1.`,
+    ...(counts.length ? [`Типы элементов: ${counts.join(", ")}.`] : []),
     `**Проблема:** ${problem}`,
     `**Предлагаемое действие:** ${action}`,
     `Замер: ${measuredAt}. [Прогон с отчётом](${runUrl}).`,
@@ -129,8 +172,9 @@ export async function publishFindings(report, analyses, runUrl, tracker = github
   if (!analyses.length) return [];
   const history = await tracker.history();
   const lines = [];
-  for (const analysis of analyses) {
-    const plan = publication(history, report, analysis, runUrl);
+  const plans = analyses.map((item) => publication(history, report, item, runUrl));
+  for (const [index, plan] of plans.entries()) {
+    const analysis = analyses[index];
     const issue = plan.issue ?? (await tracker.create(plan.create));
     lines.push(
       `- \`${analysis.path}\` · \`${analysis.id}\` — [#${issue.number}](${issue.url}): ${plan.status}`,

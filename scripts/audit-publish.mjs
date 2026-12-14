@@ -19,6 +19,14 @@ export function validateAnalysis(report, analysis, app) {
   if (report.app !== app || !Number.isFinite(Date.parse(report.measuredAt))) {
     throw new Error("Report source or measurement date does not match");
   }
+  plain(analysis.summary);
+  if (
+    /учебн|демонстрационн|синтетическ|вымышленн|реальн|боев(?:ой|ом)|продакш|render|training|production/iu.test(
+      analysis.summary,
+    )
+  ) {
+    throw new Error("Model must not classify the report source");
+  }
   const expected = new Set();
   const paths = new Set(["/", "/owner"]);
   for (const page of report.pages) {
@@ -43,6 +51,14 @@ export function validateAnalysis(report, analysis, app) {
   for (const item of analysis.analyses) {
     if (!expected.delete(`${item.path}:${item.id}`))
       throw new Error("Unexpected or repeated finding");
+    if (
+      !["new", "known", "regression"].includes(item.decision) ||
+      (item.decision === "new"
+        ? item.issue !== null
+        : !Number.isSafeInteger(item.issue) || item.issue < 1)
+    ) {
+      throw new Error("Invalid issue decision");
+    }
     plain(item.problem);
     plain(item.action);
   }
@@ -58,6 +74,7 @@ export async function journal(report, analysis, env, tracker) {
   return [
     `## ${report.training ? "Учебная проверка — не дефект приложения" : "Замер Lighthouse на Render"} · ${report.measuredAt}`,
     `${report.app} · [Прогон и отчёт](${runUrl})${REPLAY ? ` · [Повтор данных](${runs}/${REPLAY})` : ""}`,
+    `**Вывод OpenCode:** ${analysis.summary}`,
     report.pages
       .map((page) =>
         page.status === "unavailable"
