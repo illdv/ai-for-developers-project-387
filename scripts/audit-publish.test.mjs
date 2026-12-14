@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { validateAnalysis } from "./audit-publish.mjs";
+import { journal, validateAnalysis } from "./audit-publish.mjs";
 
 const app = "https://call-calendar-mojh.onrender.com";
 const report = {
@@ -17,8 +17,38 @@ const item = {
   problem: "Низкий контраст",
   action: "Проверить цвета",
 };
-const check = (...analyses) =>
-  validateAnalysis(report, { summary: "Недостаточный контраст", analyses }, app);
+const check = (...analyses) => validateAnalysis(report, { analyses }, app);
+
+test("при повторе источник в журнале определяется отчётом, а не моделью", async () => {
+  const env = {
+    APP_URL: app,
+    GITHUB_SERVER_URL: "https://github.com",
+    GITHUB_REPOSITORY: "owner/repo",
+    GITHUB_RUN_ID: "2",
+    REPLAY: "1",
+  };
+  const tracker = {
+    history: async () => [],
+    create: async () => ({ number: 7, url: "https://github.com/owner/repo/issues/7" }),
+  };
+  const response = { summary: "Учебный результат", analyses: [item] };
+  const body = await journal(report, response, env, tracker);
+  assert.match(body, /Замер Lighthouse на Render/);
+  assert.doesNotMatch(body, /Учебный результат/);
+  assert.match(body, /нет данных/);
+  assert.match(body, /issues\/7/);
+  assert.match(
+    await journal({ ...report, training: true }, response, env, tracker),
+    /Учебная проверка/,
+  );
+});
+
+test("нет находок и нет данных различаются даже при пустом ответе analyses", async () => {
+  const pages = [{ path: "/", status: "ok", findings: [] }, report.pages[1]];
+  const body = await journal({ ...report, pages }, { analyses: [] }, { APP_URL: app });
+  assert.match(body, /`\/`: находок нет/);
+  assert.match(body, /`\/owner`: нет данных/);
+});
 
 test("не публикует пропущенные, вымышленные и повторные находки", () => {
   assert.throws(() => check(), /Missing analysis/);

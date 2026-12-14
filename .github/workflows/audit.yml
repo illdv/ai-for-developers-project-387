@@ -87,16 +87,16 @@ jobs:
           OPENCODE_PERMISSION: '{"*":"deny"}'
           PROMPT: |
             Разбери измерения Lighthouse календаря. Верни только валидный JSON без Markdown:
-            {"summary":"краткий итог","analyses":[{"path":"/","id":"точный id","problem":"проблема и последствия","action":"конкретное действие для проверки или исправления"}]}.
+            {"analyses":[{"path":"/","id":"точный id","problem":"проблема и последствия","action":"конкретное действие для проверки или исправления"}]}.
             На каждый элемент findings дай ровно одну запись, сохрани path и id. Не добавляй других находок.
             Если findings пусты, analyses — пустой массив. unavailable означает отсутствие данных, не исправление.
-            При training=true явно назови результат учебным. Не выдумывай элементы страницы или причины без доказательств.
+            Объясняй только находки. Не определяй источник отчёта, не выдумывай элементы страницы или причины без доказательств.
             Все тексты по-русски, кратко, без ссылок, упоминаний, команд, разметки и переносов строк.
         shell: bash
         run: |
           test -n "$OPENCODE_API_KEY"
           cd "$RUNNER_TEMP"
-          { echo "$PROMPT"; cat report/report.json; } | opencode run --model opencode-go/deepseek-v4.1-flash --variant low --format json > events.jsonl
+          { echo "$PROMPT"; jq '{pages}' report/report.json; } | opencode run --model opencode-go/deepseek-v4.1-flash --variant low --format json > events.jsonl
           jq -es 'if any(.type == "error" or (.type == "step_finish" and .part.reason == "length")) then error("Audit failed or truncated") else map(select(.type == "text").part.text) | join("") | fromjson end' events.jsonl > analysis.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

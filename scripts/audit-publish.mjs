@@ -19,7 +19,6 @@ export function validateAnalysis(report, analysis, app) {
   if (report.app !== app || !Number.isFinite(Date.parse(report.measuredAt))) {
     throw new Error("Report source or measurement date does not match");
   }
-  plain(analysis.summary);
   const expected = new Set();
   const paths = new Set(["/", "/owner"]);
   for (const page of report.pages) {
@@ -50,20 +49,15 @@ export function validateAnalysis(report, analysis, app) {
   if (expected.size) throw new Error("Missing analysis for a finding");
 }
 
-async function main() {
-  const { RUNNER_TEMP, GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, REPLAY, APP_URL } =
-    process.env;
-  const load = (name) => JSON.parse(readFileSync(join(RUNNER_TEMP, "audit", name), "utf8"));
-  const report = load("lighthouse/report.json");
-  const analysis = load("analysis/analysis.json");
+export async function journal(report, analysis, env, tracker) {
+  const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, REPLAY, APP_URL } = env;
   validateAnalysis(report, analysis, APP_URL);
   const runs = `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs`;
   const runUrl = `${runs}/${GITHUB_RUN_ID}`;
-  const results = await publishFindings(report, analysis.analyses, runUrl);
-  const body = [
-    `## ${report.training ? "Учебная проверка — не дефект приложения" : "Lighthouse"} · ${report.measuredAt}`,
+  const results = await publishFindings(report, analysis.analyses, runUrl, tracker);
+  return [
+    `## ${report.training ? "Учебная проверка — не дефект приложения" : "Замер Lighthouse на Render"} · ${report.measuredAt}`,
     `${report.app} · [Прогон и отчёт](${runUrl})${REPLAY ? ` · [Повтор данных](${runs}/${REPLAY})` : ""}`,
-    analysis.summary,
     report.pages
       .map((page) =>
         page.status === "unavailable"
@@ -73,6 +67,16 @@ async function main() {
       .join("\n"),
     results.join("\n"),
   ].join("\n\n");
+}
+
+if (import.meta.main) {
+  const { RUNNER_TEMP, GITHUB_REPOSITORY } = process.env;
+  const load = (name) => JSON.parse(readFileSync(join(RUNNER_TEMP, "audit", name), "utf8"));
+  const body = await journal(
+    load("lighthouse/report.json"),
+    load("analysis/analysis.json"),
+    process.env,
+  );
   execFileSync(
     "gh",
     ["api", "-X", "PATCH", `repos/${GITHUB_REPOSITORY}/issues/24`, "--input", "-", "--silent"],
@@ -80,5 +84,3 @@ async function main() {
   );
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, body);
 }
-
-if (import.meta.main) await main();
