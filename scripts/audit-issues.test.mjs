@@ -75,7 +75,13 @@ test("same ID on two pages creates separate incoming issues; replay ignores chan
     assert.ok(owner.body.includes(text), text);
   }
   assert.equal(lines.length, 2);
-  assert.ok(lines[1].includes(`[#31](${owner.url}): создана`));
+  assert.deepEqual(lines[1], {
+    path: "/owner",
+    id: finding.id,
+    number: 31,
+    url: owner.url,
+    status: "создана",
+  });
 
   const replay = tracker(
     { ...owner, title: "Переименовано", body: owner.body.split("\n")[0] },
@@ -88,8 +94,13 @@ test("same ID on two pages creates separate incoming issues; replay ignores chan
     replay,
   );
   assert.deepEqual(replay.created, []);
-  assert.match(repeated[0], /#30.*уже открыта/);
-  assert.match(repeated[1], /#31.*уже открыта/);
+  assert.deepEqual(
+    repeated.map((item) => [item.number, item.status]),
+    [
+      [30, "уже открыта"],
+      [31, "уже открыта"],
+    ],
+  );
 });
 
 test("manual open issue wins over a newer closed match and the audit journal", async () => {
@@ -101,7 +112,7 @@ test("manual open issue wins over a newer closed match and the audit journal", a
   });
   const lines = await publishFindings(report, [analysis], run, existing);
   assert.deepEqual(existing.created, []);
-  assert.match(lines[0], /#2\].*уже открыта/);
+  assert.deepEqual([lines[0].number, lines[0].status], [2, "уже открыта"]);
 });
 
 test("similar IDs, longer paths, third-party links and the journal are not duplicates", async () => {
@@ -142,7 +153,7 @@ test("only a fresh measurement after a closing merge creates a linked regression
   const [regression] = existing.created;
   assert.ok(regression.body.includes(fixed.url));
   assert.ok(regression.body.includes(pr.url));
-  assert.match(lines[0], /#30.*регрессия/);
+  assert.deepEqual([lines[0].number, lines[0].status], [30, "создана регрессия"]);
   const replay = tracker(regression, fixed);
   await publishFindings(report, [analysis], run, replay);
   assert.deepEqual(replay.created, []);
@@ -186,7 +197,8 @@ for (const [reason, change] of [
     const existing = tracker({ ...fixed, ...change, number: 8, url: `${repo}/issues/8` }, fixed);
     const lines = await publishFindings(report, [analysis], run, existing);
     assert.deepEqual(existing.created, []);
-    assert.match(lines[0], /#8\].*(закрыта|замер)/);
+    assert.equal(lines[0].number, 8);
+    assert.match(lines[0].status, /закрыта|замер/);
   });
 }
 
