@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/illdv/ai-for-developers-project-387/compare/v1.2.0...v1.2.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* контраст AA и единственный main на страницах ([#49](https://github.com/illdv/ai-for-developers-project-387/issues/49)) ([60bee2f](https://github.com/illdv/ai-for-developers-project-387/commit/60bee2fabf005935dc6b35c1a3b4fb8c8ade383a)), closes [#48](https://github.com/illdv/ai-for-developers-project-387/issues/48) [#26](https://github.com/illdv/ai-for-developers-project-387/issues/26) [#27](https://github.com/illdv/ai-for-developers-project-387/issues/27) [#28](https://github.com/illdv/ai-for-developers-project-387/issues/28) [#29](https://github.com/illdv/ai-for-developers-project-387/issues/29)
+
 ## [1.2.0](https://github.com/illdv/ai-for-developers-project-387/compare/v1.1.0...v1.2.0) (2026-12-13)
 
 
